@@ -1,0 +1,30 @@
+# macOS
+.DS_Store
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# VS Code
+.vscode/
+
+# Large model artifacts
+*.pt
+*.pth
+*.pkl
+*.npy
+
+# Generated prediction outputs
+output/predictions/
+
+# Optional logs/temp
+*.log
