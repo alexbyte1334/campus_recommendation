@@ -53,3 +53,12 @@ curl -s -X POST http://127.0.0.1:5000/api/predict \
 - **模型结果示例**（`GET /api/metrics/deploy` → `metrics_summary.json` 中各模型测试集指标）
 
 首页 **`/`** 为全模型指标对比表（`output/metrics/all_models_comparison.json`）。
+
+## 个性化展示（研究意义）
+
+本项目仅 8 个粗粒度消费类别，**全局热门很强**，原始 Top-K 容易与热门基线重合。为在论文与演示中体现「非简单复现热门 / 占比」：
+
+- **API** `POST /api/predict` 返回：`topk`（模型）、`popular_topk`（训练集热门）、`structure_topk`（需请求中带齐 8 个 `*_ratio`，表示「仅按该生消费占比」的朴素排序）、`topk_debiased`（`logit − β×训练集热门度`，默认 β=2，削弱绝对热门）、`comparison`（Jaccard 等）。
+- **样例用户**：运行 `python scripts/09_select_personalized_samples.py`，从测试集挑选「模型 Top3 与纯占比 Top3 差异大」的学生写入 `deploy/samples/sample_users.json`，便于答辩展示。
+
+可选请求体字段：`debiased_beta`（覆盖默认去偏强度）、8 个 `*_ratio`（启用结构对比）。

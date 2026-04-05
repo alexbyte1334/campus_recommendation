@@ -16,6 +16,19 @@ import torch
 
 from recommend.twotower_cl import TwoTowerCL
 
+# 与 data / item_features 中 8 类顺序一致（item_id 0..7）
+CATEGORY_NAMES = (
+    "food",
+    "transportation",
+    "books_supplies",
+    "entertainment",
+    "personal_care",
+    "technology",
+    "health_wellness",
+    "miscellaneous",
+)
+RATIO_KEYS = tuple(f"{n}_ratio" for n in CATEGORY_NAMES)
+
 
 def _apply_api_aliases(payload: dict[str, Any], aliases: dict[str, str]) -> dict[str, Any]:
     merged = dict(payload)
@@ -63,6 +76,14 @@ class DeployPredictor:
         state = ckpt["model_state_dict"] if isinstance(ckpt, dict) and "model_state_dict" in ckpt else ckpt
         self.model.load_state_dict(state)
         self.model.eval()
+
+        pop_path = self.root / "popular_scores.json"
+        self._pop_vec: np.ndarray | None = None
+        if pop_path.is_file():
+            with open(pop_path, encoding="utf-8") as f:
+                pop_json = json.load(f)
+            m = pop_json.get("item_id_to_popularity") or {}
+            self._pop_vec = np.array([float(m[str(i)]) for i in range(len(CATEGORY_NAMES))], dtype=np.float64)
 
     def _load_json(self, name: str, attr: str) -> None:
         path = self.root / name
@@ -146,24 +167,19 @@ class DeployPredictor:
         logits = torch.matmul(user_vec, item_t.T).squeeze(0)
         return logits.cpu().numpy()
 
-    def predict_topk(
+    def _rows_from_order(
         self,
-        user: dict[str, Any],
-        k: int | None = None,
-    ) -> dict[str, Any]:
-        k = k if k is not None else int(self.meta.get("topk_default", 3))
-        logits = self.predict_scores(user)
+        order: np.ndarray,
+        logits: np.ndarray,
+        k: int,
+        id2item: dict,
+    ) -> list[dict[str, Any]]:
         probs = 1.0 / (1.0 + np.exp(-logits))
-
-        id2item = self.category_mapping.get("id2item") or {}
-        n = len(logits)
-        order = np.argsort(-logits)[:k]
-
-        topk = []
-        for rank, idx in enumerate(order, start=1):
+        rows = []
+        for rank, idx in enumerate(order[:k], start=1):
             iid = int(idx)
             name = id2item.get(str(iid), id2item.get(iid, f"item_{iid}"))
-            topk.append(
+            rows.append(
                 {
                     "rank": rank,
                     "item_id": iid,
@@ -172,13 +188,129 @@ class DeployPredictor:
                     "probability": float(probs[iid]),
                 }
             )
+        return rows
+
+    def _structure_topk_from_ratios(self, user: dict[str, Any], k: int) -> list[dict[str, Any]] | None:
+        """由 8 类消费占比直接排序得到的 Top-K（不含画像，仅反映历史消费结构）。"""
+        scores = []
+        for i, rk in enumerate(RATIO_KEYS):
+            if rk not in user or user[rk] is None:
+                return None
+            try:
+                scores.append((float(user[rk]), i))
+            except (TypeError, ValueError):
+                return None
+        scores.sort(reverse=True)
+        id2item = self.category_mapping.get("id2item") or {}
+        rows = []
+        for rank, (ratio_val, iid) in enumerate(scores[:k], start=1):
+            name = id2item.get(str(iid), CATEGORY_NAMES[iid])
+            rows.append(
+                {
+                    "rank": rank,
+                    "item_id": iid,
+                    "category": name,
+                    "source": "consumption_ratios",
+                    "ratio": ratio_val,
+                }
+            )
+        return rows
+
+    def _popular_topk_indices(self, k: int) -> np.ndarray:
+        """训练集全局热门（与 04_train_baseline 一致）。"""
+        if self._pop_vec is None:
+            return np.argsort(-np.zeros(len(CATEGORY_NAMES)))
+        return np.argsort(-self._pop_vec)
+
+    def predict_topk(
+        self,
+        user: dict[str, Any],
+        k: int | None = None,
+        debiased_beta: float | None = None,
+    ) -> dict[str, Any]:
+        """
+        debiased_beta: 对 logit 减去 beta * 全局热门度，突出「相对热门」的排序；
+        默认 None 表示不算去偏列表；若未传 popularity 文件则忽略。
+        """
+        k = k if k is not None else int(self.meta.get("topk_default", 3))
+        logits = self.predict_scores(user)
+        probs = 1.0 / (1.0 + np.exp(-logits))
+
+        id2item = self.category_mapping.get("id2item") or {}
+        n = len(logits)
+        order = np.argsort(-logits)
+
+        topk = self._rows_from_order(order, logits, k, id2item)
 
         by_id = {str(i): float(logits[i]) for i in range(n)}
         by_id_prob = {str(i): float(probs[i]) for i in range(n)}
 
-        return {
+        out: dict[str, Any] = {
             "model_name": self.meta.get("model_name", "Two-Tower + CL"),
             "topk": topk,
             "logits_by_item_id": by_id,
             "probability_by_item_id": by_id_prob,
         }
+
+        # 全局热门 Top-K（训练集正样本比例，非模型分数）
+        if self._pop_vec is not None:
+            pop_order = self._popular_topk_indices(len(CATEGORY_NAMES))[:k]
+            out["popular_topk"] = []
+            for rank, idx in enumerate(pop_order, start=1):
+                iid = int(idx)
+                p = float(self._pop_vec[iid])
+                name = id2item.get(str(iid), CATEGORY_NAMES[iid])
+                out["popular_topk"].append(
+                    {
+                        "rank": rank,
+                        "item_id": iid,
+                        "category": name,
+                        "train_popularity": p,
+                    }
+                )
+        else:
+            out["popular_topk"] = []
+
+        # 仅由消费占比排序的「结构 Top-K」（需请求中带齐 *_ratio）
+        st = self._structure_topk_from_ratios(user, k)
+        if st is not None:
+            out["structure_topk"] = st
+        else:
+            out["structure_topk"] = None
+
+        # 去偏排序：削弱绝对热门项，便于观察相对热门的个性化
+        beta_default = float(self.meta.get("debiased_beta_default", 2.0))
+        beta = debiased_beta if debiased_beta is not None else beta_default
+        out["debiased_beta_used"] = beta
+        if self._pop_vec is not None:
+            adj = logits - beta * self._pop_vec
+            d_order = np.argsort(-adj)
+            out["topk_debiased"] = self._rows_from_order(d_order, logits, k, id2item)
+            out["adjusted_logits_by_item_id"] = {str(i): float(adj[i]) for i in range(n)}
+        else:
+            out["topk_debiased"] = []
+            out["adjusted_logits_by_item_id"] = {}
+
+        def ids(rows: list[dict[str, Any]]) -> set[int]:
+            return {int(r["item_id"]) for r in rows}
+
+        model_ids = ids(topk)
+        pop_rows = out.get("popular_topk") or []
+        pop_ids = ids(pop_rows) if pop_rows else set()
+        comp: dict[str, Any] = {
+            "model_vs_popular_jaccard": len(model_ids & pop_ids) / len(model_ids | pop_ids) if (model_ids | pop_ids) else 0.0,
+            "model_vs_popular_overlap_count": len(model_ids & pop_ids),
+        }
+        if st is not None:
+            str_ids = ids(st)
+            comp["model_vs_structure_jaccard"] = len(model_ids & str_ids) / len(model_ids | str_ids) if (model_ids | str_ids) else 0.0
+            comp["model_vs_structure_overlap_count"] = len(model_ids & str_ids)
+            comp["interpretation"] = (
+                "structure_topk 仅按该生消费占比排序；model 使用画像+数值特征+学习到的类别表示。"
+                "二者差异越大，说明模型未简单复现占比，而利用了更多信号。"
+            )
+        else:
+            comp["interpretation"] = "补充 food_ratio 等 8 个占比字段后，可对比 structure_topk 与模型推荐。"
+
+        out["comparison"] = comp
+        return out

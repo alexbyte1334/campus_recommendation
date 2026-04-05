@@ -121,6 +121,7 @@ def api_predict():
 
     body = dict(payload)
     k = body.pop("k", None)
+    debiased_beta = body.pop("debiased_beta", None)
 
     pred, err = get_predictor()
     if pred is None:
@@ -133,7 +134,7 @@ def api_predict():
         ), 503
 
     try:
-        out = pred.predict_topk(body, k=k)
+        out = pred.predict_topk(body, k=k, debiased_beta=debiased_beta)
     except KeyError as e:
         return jsonify({"error": "缺少或错误的特征字段", "detail": str(e)}), 400
     except Exception as e:

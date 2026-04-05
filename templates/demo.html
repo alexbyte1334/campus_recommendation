@@ -76,7 +76,18 @@
       <label><span>rigid_ratio</span><input name="rigid_ratio" type="number" step="any" required /></label>
       <label><span>aid_income_ratio</span><input name="aid_income_ratio" type="number" step="any" required /></label>
       <label><span>Top-K</span><input name="k" id="inputK" type="number" min="1" max="8" value="3" /></label>
+      <label><span>去偏系数 β（可选）</span><input name="debiased_beta" id="inputBeta" type="number" step="any" placeholder="默认 2.0" /></label>
+      <input type="hidden" name="food_ratio" id="hid_food_ratio" value="" />
+      <input type="hidden" name="transportation_ratio" id="hid_transportation_ratio" value="" />
+      <input type="hidden" name="books_supplies_ratio" id="hid_books_supplies_ratio" value="" />
+      <input type="hidden" name="entertainment_ratio" id="hid_entertainment_ratio" value="" />
+      <input type="hidden" name="personal_care_ratio" id="hid_personal_care_ratio" value="" />
+      <input type="hidden" name="technology_ratio" id="hid_technology_ratio" value="" />
+      <input type="hidden" name="health_wellness_ratio" id="hid_health_wellness_ratio" value="" />
+      <input type="hidden" name="miscellaneous_ratio" id="hid_miscellaneous_ratio" value="" />
     </form>
+    <p id="ratioHint" class="muted" style="display:none;">已从样例载入 8 类消费占比，提交时将计算「仅按占比排序」与模型的差异。</p>
+    <div id="sampleMeta" class="muted" style="display:none;margin-top:0.35rem;"></div>
     <div class="row">
       <button type="submit" form="profileForm" id="btnPredict">② 获取推荐</button>
     </div>
@@ -85,11 +96,12 @@
 
   <div class="two-col">
     <section>
-      <h2>② 个性化消费类别推荐（线上模型）</h2>
-      <div id="resultWrap"><p class="muted">提交后显示 Top-K、logit 与 sigmoid（概率）。</p></div>
+      <h2>② 推荐对比（提交后刷新）</h2>
+      <p class="muted" style="margin-top:0;">同时展示：模型、全局热门、纯占比排序、去偏排序；体现「非简单复现热门/占比」。</p>
+      <div id="resultWrap"><p class="muted">填写画像并提交后显示。</p></div>
     </section>
     <section>
-      <h2>热门基线（训练集对照）</h2>
+      <h2>训练集热门序（参考）</h2>
       <div id="popularWrap"><p class="muted">加载中…</p></div>
     </section>
   </div>
@@ -126,16 +138,6 @@
       const el = document.getElementById('predictError');
       el.style.display = msg ? 'block' : 'none';
       el.textContent = msg || '';
-    }
-
-    function fillForm(obj) {
-      const form = document.getElementById('profileForm');
-      const fields = ['age','gender','year_in_school','major','monthly_income','financial_aid',
-        'preferred_payment_method','total_spend_all','rigid_spend','rec_spend','rigid_ratio','aid_income_ratio'];
-      fields.forEach((k) => {
-        const input = form.elements.namedItem(k);
-        if (input && obj[k] !== undefined && obj[k] !== null) input.value = obj[k];
-      });
     }
 
     function ratioChartFromSample(obj) {
@@ -245,6 +247,81 @@
       renderMetrics(await res.json());
     }
 
+    const RATIO_NAMES = ['food_ratio','transportation_ratio','books_supplies_ratio','entertainment_ratio',
+      'personal_care_ratio','technology_ratio','health_wellness_ratio','miscellaneous_ratio'];
+
+    function fillForm(obj) {
+      const form = document.getElementById('profileForm');
+      const fields = ['age','gender','year_in_school','major','monthly_income','financial_aid',
+        'preferred_payment_method','total_spend_all','rigid_spend','rec_spend','rigid_ratio','aid_income_ratio'];
+      fields.forEach((k) => {
+        const input = form.elements.namedItem(k);
+        if (input && obj[k] !== undefined && obj[k] !== null) input.value = obj[k];
+      });
+      RATIO_NAMES.forEach((rn) => {
+        const h = document.getElementById('hid_' + rn);
+        if (h) h.value = (obj[rn] !== undefined && obj[rn] !== null) ? obj[rn] : '';
+      });
+      const rh = document.getElementById('ratioHint');
+      rh.style.display = (obj.food_ratio != null && obj.food_ratio !== '') ? 'block' : 'none';
+      const sm = document.getElementById('sampleMeta');
+      if (obj._demo_meta) {
+        sm.style.display = 'block';
+        sm.textContent = '本样例：模型 vs 纯占比排序 Jaccard=' + obj._demo_meta.model_vs_structure_jaccard
+          + '（越小差异越大，越利于展示个性化）。';
+      } else { sm.style.display = 'none'; }
+    }
+
+    function renderPredictResult(out) {
+      function mkModel(rows) {
+        if (!rows || !rows.length) return '<p class="muted">无</p>';
+        const body = rows.map(function (r) {
+          var p = r.probability !== undefined ? r.probability.toFixed(4) : '—';
+          var L = r.logit !== undefined ? r.logit.toFixed(4) : '—';
+          return '<tr><td>' + r.rank + '</td><td>' + r.category + '</td><td>' + r.item_id + '</td><td>' + L + '</td><td>' + p + '</td></tr>';
+        }).join('');
+        return '<table class="result"><thead><tr><th>#</th><th>类别</th><th>id</th><th>logit</th><th>sigmoid</th></tr></thead><tbody>' + body + '</tbody></table>';
+      }
+      function mkPop(rows) {
+        if (!rows || !rows.length) return '<p class="muted">无热门数据</p>';
+        const body = rows.map(function (r) {
+          return '<tr><td>' + r.rank + '</td><td>' + r.category + '</td><td>' + r.item_id + '</td><td>' + (r.train_popularity != null ? Number(r.train_popularity).toFixed(4) : '—') + '</td></tr>';
+        }).join('');
+        return '<table class="result"><thead><tr><th>#</th><th>类别</th><th>id</th><th>训练集热门度</th></tr></thead><tbody>' + body + '</tbody></table>';
+      }
+      function mkStr(rows) {
+        if (!rows || !rows.length) return '<p class="muted">无（请载入含占比字段的样例）</p>';
+        const body = rows.map(function (r) {
+          return '<tr><td>' + r.rank + '</td><td>' + r.category + '</td><td>' + r.item_id + '</td><td>' + (r.ratio != null ? Number(r.ratio).toFixed(4) : '—') + '</td></tr>';
+        }).join('');
+        return '<table class="result"><thead><tr><th>#</th><th>类别</th><th>id</th><th>消费占比</th></tr></thead><tbody>' + body + '</tbody></table>';
+      }
+      var ID2 = { '0': 'food', '1': 'transportation', '2': 'books_supplies', '3': 'entertainment',
+        '4': 'personal_care', '5': 'technology', '6': 'health_wellness', '7': 'miscellaneous' };
+      var logits = out.logits_by_item_id || {};
+      var allRows = Object.keys(logits).map(function (id) {
+        return { id: id, name: ID2[id] || id, v: logits[id] };
+      }).sort(function (a, b) { return b.v - a.v; }).map(function (x) {
+        return '<tr><td>' + x.name + '</td><td>' + x.id + '</td><td>' + Number(x.v).toFixed(4) + '</td></tr>';
+      }).join('');
+
+      var html = '<p class="muted">' + (out.model_name || '') + '</p>';
+      html += '<h3 style="font-size:0.95rem;margin:0.75rem 0 0.25rem;">A. 模型推荐</h3>' + mkModel(out.topk);
+      html += '<h3 style="font-size:0.95rem;margin:0.75rem 0 0.25rem;">B. 全局热门（训练集）</h3>' + mkPop(out.popular_topk);
+      html += '<h3 style="font-size:0.95rem;margin:0.75rem 0 0.25rem;">C. 仅按该生消费占比排序（朴素基线）</h3>' + mkStr(out.structure_topk);
+      html += '<h3 style="font-size:0.95rem;margin:0.75rem 0 0.25rem;">D. 去偏排序（削弱绝对热门，β=' + (out.debiased_beta_used != null ? out.debiased_beta_used : '—') + '）</h3>' + mkModel(out.topk_debiased);
+      if (out.comparison) {
+        html += '<p class="muted" style="margin-top:0.6rem;line-height:1.5;">' + (out.comparison.interpretation || '') + '</p>';
+        html += '<p class="muted"><strong>与热门 Top-K 集合重合度（Jaccard）</strong>：' + (out.comparison.model_vs_popular_jaccard != null ? out.comparison.model_vs_popular_jaccard.toFixed(2) : '—');
+        if (out.comparison.model_vs_structure_jaccard != null) {
+          html += '；<strong>与「纯占比」Top-K Jaccard</strong>：' + out.comparison.model_vs_structure_jaccard.toFixed(2) + '（越低说明模型越未简单复现消费占比）。';
+        }
+        html += '</p>';
+      }
+      html += '<h3 style="font-size:0.95rem;margin:0.75rem 0 0.25rem;">全部 8 类 logit</h3><table class="result"><thead><tr><th>类别</th><th>id</th><th>logit</th></tr></thead><tbody>' + allRows + '</tbody></table>';
+      document.getElementById('resultWrap').innerHTML = html;
+    }
+
     document.getElementById('btnLoadSample').addEventListener('click', () => {
       const i = document.getElementById('sampleSelect').value;
       if (i === '') return;
@@ -264,8 +341,14 @@
         payload[k] = ['gender','year_in_school','major','preferred_payment_method'].indexOf(k) >= 0
           ? v : parseFloat(v);
       });
+      RATIO_NAMES.forEach((rn) => {
+        const h = document.getElementById('hid_' + rn);
+        if (h && h.value !== '' && !isNaN(parseFloat(h.value))) payload[rn] = parseFloat(h.value);
+      });
       const kVal = parseInt(document.getElementById('inputK').value, 10);
       if (!isNaN(kVal) && kVal > 0) payload.k = kVal;
+      const betaEl = document.getElementById('inputBeta');
+      if (betaEl && betaEl.value !== '' && !isNaN(parseFloat(betaEl.value))) payload.debiased_beta = parseFloat(betaEl.value);
 
       const res = await fetch('/api/predict', {
         method: 'POST',
@@ -277,26 +360,7 @@
         showError(out.error + (out.detail ? ' — ' + out.detail : '') + (out.hint ? ' ' + out.hint : ''));
         return;
       }
-      const rows = (out.topk || []).map((r) =>
-        '<tr><td>' + r.rank + '</td><td>' + r.category + '</td><td>' + r.item_id +
-        '</td><td>' + r.logit.toFixed(4) + '</td><td>' + r.probability.toFixed(4) + '</td></tr>'
-      ).join('');
-      const ID2 = { '0': 'food', '1': 'transportation', '2': 'books_supplies', '3': 'entertainment',
-        '4': 'personal_care', '5': 'technology', '6': 'health_wellness', '7': 'miscellaneous' };
-      const logits = out.logits_by_item_id || {};
-      const allRows = Object.keys(logits).map(function (id) {
-        return { id: id, name: ID2[id] || id, v: logits[id] };
-      }).sort(function (a, b) { return b.v - a.v; }).map(function (x) {
-        return '<tr><td>' + x.name + '</td><td>' + x.id + '</td><td>' + Number(x.v).toFixed(4) + '</td></tr>';
-      }).join('');
-      document.getElementById('resultWrap').innerHTML =
-        '<p class="muted">' + (out.model_name || '') + '</p>' +
-        '<p class="muted" style="line-height:1.5;">说明：若多名用户 Top-3 类别相同，通常是因为模型在<strong>全数据</strong>上学到的「类别向量」与大多数用户向量点积后，<strong>相对排序</strong>仍接近「餐饮、书籍、数码」等全局强类别（与论文中热门基线较强一致）。这不代表推理未区分用户——请看下方<strong>全部 8 类 logit</strong>：不同学生分数高低不同，个性化体现在<strong>数值差异</strong>与完整排序上。</p>' +
-        '<table class="result"><thead><tr><th>排名</th><th>类别</th><th>item_id</th><th>logit</th><th>sigmoid</th></tr></thead><tbody>' +
-        rows + '</tbody></table>' +
-        '<h3 style="font-size:0.95rem;margin:1rem 0 0.4rem;">全部 8 类 logit（按分数降序）</h3>' +
-        '<table class="result"><thead><tr><th>类别</th><th>item_id</th><th>logit</th></tr></thead><tbody>' +
-        allRows + '</tbody></table>';
+      renderPredictResult(out);
     });
 
     loadSamples();
