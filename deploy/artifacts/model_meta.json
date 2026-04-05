@@ -1,0 +1,12 @@
+{
+  "model_name": "Two-Tower + Contrastive Learning",
+  "checkpoint": "final_twotower_cl.pt",
+  "preprocess": "final_preprocess.pkl",
+  "item_embeddings": "item_embeddings.npy",
+  "tower_dim": 16,
+  "field_embedding_dim": 4,
+  "topk_default": 3,
+  "best_epoch": 3,
+  "lambda_cl": 0.2,
+  "margin": 0.2
+}

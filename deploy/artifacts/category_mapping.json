@@ -1,0 +1,32 @@
+{
+  "item2id": {
+    "food": 0,
+    "transportation": 1,
+    "books_supplies": 2,
+    "entertainment": 3,
+    "personal_care": 4,
+    "technology": 5,
+    "health_wellness": 6,
+    "miscellaneous": 7
+  },
+  "id2item": {
+    "0": "food",
+    "1": "transportation",
+    "2": "books_supplies",
+    "3": "entertainment",
+    "4": "personal_care",
+    "5": "technology",
+    "6": "health_wellness",
+    "7": "miscellaneous"
+  },
+  "by_id": {
+    "0": "food",
+    "1": "transportation",
+    "2": "books_supplies",
+    "3": "entertainment",
+    "4": "personal_care",
+    "5": "technology",
+    "6": "health_wellness",
+    "7": "miscellaneous"
+  }
+}

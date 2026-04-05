@@ -1,0 +1,88 @@
+{
+  "user_categorical_columns": [
+    "gender",
+    "year_in_school",
+    "major",
+    "preferred_payment_method"
+  ],
+  "user_numeric_columns": [
+    "age",
+    "monthly_income",
+    "financial_aid",
+    "total_spend_all",
+    "rigid_spend",
+    "rec_spend",
+    "rigid_ratio",
+    "aid_income_ratio"
+  ],
+  "item_categorical_columns": [
+    "item_id"
+  ],
+  "item_numeric_columns": [
+    "mean_amount",
+    "std_amount",
+    "mean_ratio",
+    "popularity_rank"
+  ],
+  "user_feature_columns": [
+    "gender",
+    "year_in_school",
+    "major",
+    "preferred_payment_method",
+    "age",
+    "monthly_income",
+    "financial_aid",
+    "total_spend_all",
+    "rigid_spend",
+    "rec_spend",
+    "rigid_ratio",
+    "aid_income_ratio"
+  ],
+  "feature_columns": [
+    "gender",
+    "year_in_school",
+    "major",
+    "preferred_payment_method",
+    "age",
+    "monthly_income",
+    "financial_aid",
+    "total_spend_all",
+    "rigid_spend",
+    "rec_spend",
+    "rigid_ratio",
+    "aid_income_ratio"
+  ],
+  "numeric_columns": [
+    "age",
+    "monthly_income",
+    "financial_aid",
+    "total_spend_all",
+    "rigid_spend",
+    "rec_spend",
+    "rigid_ratio",
+    "aid_income_ratio"
+  ],
+  "categorical_columns": [
+    "gender",
+    "year_in_school",
+    "major",
+    "preferred_payment_method"
+  ],
+  "api_field_aliases": {
+    "year": "year_in_school",
+    "scholarship": "financial_aid",
+    "payment_method": "preferred_payment_method",
+    "total_spending": "total_spend_all",
+    "rigid_spending": "rigid_spend",
+    "recommendable_spending": "rec_spend"
+  },
+  "preprocess_pickle_keys": [
+    "vocabs",
+    "user_scaler",
+    "item_scaler",
+    "user_cat_cols",
+    "user_num_cols",
+    "item_cat_cols",
+    "item_num_cols"
+  ]
+}
