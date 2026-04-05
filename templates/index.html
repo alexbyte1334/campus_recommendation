@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>校园消费类别推荐 — 实验指标汇总</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #1a1a1a; }
+    h1 { font-size: 1.25rem; font-weight: 600; }
+    table { border-collapse: collapse; width: 100%; margin-top: 1rem; font-size: 0.9rem; }
+    th, td { border: 1px solid #ddd; padding: 0.5rem 0.6rem; text-align: left; }
+    th { background: #f4f4f4; }
+    tr:nth-child(even) { background: #fafafa; }
+    .muted { color: #666; font-size: 0.85rem; margin-top: 1rem; }
+    .empty { color: #b00; }
+  </style>
+</head>
+<body>
+  <nav style="margin-bottom:1rem;font-size:0.9rem;"><strong>实验指标</strong> · <a href="/demo">系统演示（任务书：画像/推荐/可视化）→</a></nav>
+  <h1>模型实验指标对比</h1>
+  {% if rows %}
+  <table>
+    <thead>
+      <tr>
+        <th>模型</th>
+        <th>划分</th>
+        <th>Precision@3</th>
+        <th>Recall@3</th>
+        <th>NDCG@3</th>
+        <th>AUC</th>
+        <th>Accuracy</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in rows %}
+      <tr>
+        <td>{{ r.model }}</td>
+        <td>{{ r.split }}</td>
+        <td>{{ "%.4f"|format(r["Precision@3"]) if r["Precision@3"] is not none else "—" }}</td>
+        <td>{{ "%.4f"|format(r["Recall@3"]) if r["Recall@3"] is not none else "—" }}</td>
+        <td>{{ "%.4f"|format(r["NDCG@3"]) if r["NDCG@3"] is not none else "—" }}</td>
+        <td>{{ "%.4f"|format(r["AUC"]) if r["AUC"] is not none else "—" }}</td>
+        <td>{{ "%.4f"|format(r["Accuracy"]) if r["Accuracy"] is not none else "—" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">未找到 {{ metrics_path }}。请先运行：<code>python scripts/07_export_metrics_summary.py</code></p>
+  {% endif %}
+  <p class="muted">数据来源：<code>output/metrics/all_models_comparison.json</code></p>
+</body>
+</html>

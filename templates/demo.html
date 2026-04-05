@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>校园消费推荐 — 系统演示</title>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+  <style>
+    :root { --border: #ddd; --bg: #fafafa; --card: #f6f8fa; }
+    body { font-family: system-ui, sans-serif; max-width: 1000px; margin: 0 auto; padding: 1.5rem 1rem 3rem; color: #1a1a1a; }
+    nav { margin-bottom: 1rem; font-size: 0.9rem; }
+    nav a { color: #06c; }
+    h1 { font-size: 1.35rem; font-weight: 600; margin: 0 0 0.5rem; }
+    .sub { color: #555; font-size: 0.9rem; margin-bottom: 1rem; }
+    .plan { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 0.85rem 1rem; margin-bottom: 1.5rem; font-size: 0.88rem; line-height: 1.55; }
+    .plan strong { color: #222; }
+    .plan ul { margin: 0.4rem 0 0 1.1rem; padding: 0; }
+    section { margin-bottom: 1.75rem; }
+    h2 { font-size: 1rem; font-weight: 600; margin: 0 0 0.75rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.65rem 1rem; }
+    label { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.8rem; color: #444; }
+    label span { font-weight: 500; }
+    input, select { padding: 0.4rem 0.5rem; font-size: 0.9rem; border: 1px solid var(--border); border-radius: 4px; }
+    .row { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; margin-top: 0.75rem; }
+    button { padding: 0.45rem 1rem; font-size: 0.9rem; cursor: pointer; background: #1a1a1a; color: #fff; border: none; border-radius: 4px; }
+    button:hover { opacity: 0.9; }
+    button.secondary { background: #444; }
+    #chart { width: 100%; height: 300px; max-width: 520px; }
+    table.result { border-collapse: collapse; width: 100%; font-size: 0.85rem; margin-top: 0.5rem; }
+    table.result th, table.result td { border: 1px solid var(--border); padding: 0.4rem 0.55rem; text-align: left; }
+    table.result th { background: var(--bg); }
+    .err { color: #b00; font-size: 0.9rem; margin-top: 0.5rem; }
+    .muted { color: #666; font-size: 0.82rem; margin-top: 0.5rem; }
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+    @media (max-width: 720px) { .two-col { grid-template-columns: 1fr; } }
+    .tech { font-size: 0.82rem; color: #555; margin-top: 0.75rem; padding: 0.6rem 0.75rem; background: var(--card); border-radius: 6px; border: 1px solid var(--border); }
+    code { font-size: 0.85em; }
+  </style>
+</head>
+<body>
+  <nav><a href="/">← 实验指标总表</a> · <strong>系统演示</strong></nav>
+
+  <h1>轻量级 Web 原型</h1>
+  <p class="sub">对应任务书：Flask 后端；HTML/CSS/JavaScript + ECharts 前端；<strong>本地加载 deploy/artifacts 中模型参数</strong>完成预测。</p>
+
+  <div class="plan">
+    <strong>任务书功能对应</strong>
+    <ul>
+      <li><strong>学生画像输入或选择</strong> → 下方表单 + 样例用户下拉载入</li>
+      <li><strong>个性化消费类别推荐</strong> → 「获取推荐」结果表（Two-Tower + CL）</li>
+      <li><strong>消费结构可视化</strong> → 样例中含 <code>*_ratio</code> 时绘制 8 类占比饼图</li>
+      <li><strong>模型结果示例展示</strong> → 部署打包的实验指标（测试集）+ 热门基线对照</li>
+    </ul>
+  </div>
+
+  <section>
+    <h2>① 学生画像：输入或选择</h2>
+    <div class="row">
+      <label style="flex:1;min-width:200px;">
+        <span>样例用户（快速载入）</span>
+        <select id="sampleSelect"><option value="">— 请选择 —</option></select>
+      </label>
+      <button type="button" class="secondary" id="btnLoadSample">载入到表单</button>
+    </div>
+    <form id="profileForm" class="grid" style="margin-top:0.75rem;">
+      <label><span>age</span><input name="age" type="number" step="1" required /></label>
+      <label><span>gender</span><input name="gender" type="text" required /></label>
+      <label><span>year_in_school</span><input name="year_in_school" type="text" required /></label>
+      <label><span>major</span><input name="major" type="text" required /></label>
+      <label><span>monthly_income</span><input name="monthly_income" type="number" step="any" required /></label>
+      <label><span>financial_aid</span><input name="financial_aid" type="number" step="any" required /></label>
+      <label><span>preferred_payment_method</span><input name="preferred_payment_method" type="text" required /></label>
+      <label><span>total_spend_all</span><input name="total_spend_all" type="number" step="any" required /></label>
+      <label><span>rigid_spend</span><input name="rigid_spend" type="number" step="any" required /></label>
+      <label><span>rec_spend</span><input name="rec_spend" type="number" step="any" required /></label>
+      <label><span>rigid_ratio</span><input name="rigid_ratio" type="number" step="any" required /></label>
+      <label><span>aid_income_ratio</span><input name="aid_income_ratio" type="number" step="any" required /></label>
+      <label><span>Top-K</span><input name="k" id="inputK" type="number" min="1" max="8" value="3" /></label>
+    </form>
+    <div class="row">
+      <button type="submit" form="profileForm" id="btnPredict">② 获取推荐</button>
+    </div>
+    <div id="predictError" class="err" style="display:none;"></div>
+  </section>
+
+  <div class="two-col">
+    <section>
+      <h2>② 个性化消费类别推荐（线上模型）</h2>
+      <div id="resultWrap"><p class="muted">提交后显示 Top-K、logit 与 sigmoid（概率）。</p></div>
+    </section>
+    <section>
+      <h2>热门基线（训练集对照）</h2>
+      <div id="popularWrap"><p class="muted">加载中…</p></div>
+    </section>
+  </div>
+
+  <section>
+    <h2>③ 消费结构可视化（8 类可推荐消费占比）</h2>
+    <p class="muted">数据来自样例字段 <code>food_ratio</code> … <code>miscellaneous_ratio</code>，用于展示分析，<strong>非</strong>模型输入特征。</p>
+    <div id="chart"></div>
+  </section>
+
+  <section>
+    <h2>④ 模型结果示例（实验指标摘要，测试集）</h2>
+    <p class="muted">数据来自 <code>deploy/artifacts/metrics_summary.json</code>（与论文实验表一致）。</p>
+    <div id="metricsWrap"><p class="muted">加载中…</p></div>
+  </section>
+
+  <p class="tech">技术栈：后端 Flask（<code>/api/predict</code> 等）；前端原生 JS + ECharts；推理仅读取 <code>deploy/artifacts/</code> 下权重与预处理。</p>
+
+  <script>
+    const RATIO_KEYS = [
+      ['food_ratio', 'food'],
+      ['transportation_ratio', 'transportation'],
+      ['books_supplies_ratio', 'books_supplies'],
+      ['entertainment_ratio', 'entertainment'],
+      ['personal_care_ratio', 'personal_care'],
+      ['technology_ratio', 'technology'],
+      ['health_wellness_ratio', 'health_wellness'],
+      ['miscellaneous_ratio', 'miscellaneous'],
+    ];
+    let chart;
+    let samples = [];
+
+    function showError(msg) {
+      const el = document.getElementById('predictError');
+      el.style.display = msg ? 'block' : 'none';
+      el.textContent = msg || '';
+    }
+
+    function fillForm(obj) {
+      const form = document.getElementById('profileForm');
+      const fields = ['age','gender','year_in_school','major','monthly_income','financial_aid',
+        'preferred_payment_method','total_spend_all','rigid_spend','rec_spend','rigid_ratio','aid_income_ratio'];
+      fields.forEach((k) => {
+        const input = form.elements.namedItem(k);
+        if (input && obj[k] !== undefined && obj[k] !== null) input.value = obj[k];
+      });
+    }
+
+    function ratioChartFromSample(obj) {
+      const data = [];
+      RATIO_KEYS.forEach(([key, name]) => {
+        if (obj[key] != null && !isNaN(obj[key])) {
+          data.push({ name: name, value: Number(obj[key]) });
+        }
+      });
+      const el = document.getElementById('chart');
+      if (!data.length) {
+        if (chart) { chart.dispose(); chart = null; }
+        el.innerHTML = '<p class="muted">当前无占比字段，请先载入样例用户。</p>';
+        return;
+      }
+      if (!chart) chart = echarts.init(el);
+      chart.setOption({
+        tooltip: { trigger: 'item', formatter: '{b}: {c}%' },
+        series: [{
+          type: 'pie',
+          radius: ['34%', '65%'],
+          data: data.map((d) => ({ name: d.name, value: Math.round(d.value * 10000) / 100 })),
+          label: { fontSize: 11, formatter: '{b}\n{c}%' },
+        }],
+      });
+    }
+
+    function fmt4(x) {
+      if (x === undefined || x === null || typeof x !== 'number') return '—';
+      return Number(x).toFixed(4);
+    }
+
+    function renderMetrics(j) {
+      const rows = [];
+      const b = j.baseline_metrics;
+      if (b && b.popular_baseline && b.popular_baseline.test) {
+        const t = b.popular_baseline.test;
+        rows.push(['Popular 基线', t['Precision@3'], t['Recall@3'], t['NDCG@3'], '—', '—']);
+      }
+      if (b && b.logistic_regression && b.logistic_regression.test) {
+        const t = b.logistic_regression.test;
+        rows.push(['Logistic 回归', t['Precision@3'], t['Recall@3'], t['NDCG@3'], t['AUC'], t['Accuracy']]);
+      }
+      if (j.twotower_metrics && j.twotower_metrics.test) {
+        const t = j.twotower_metrics.test;
+        rows.push(['Two-Tower', t['Precision@3'], t['Recall@3'], t['NDCG@3'], t['AUC'], t['Accuracy']]);
+      }
+      if (j.twotower_cl_metrics && j.twotower_cl_metrics.test) {
+        const t = j.twotower_cl_metrics.test;
+        rows.push(['Two-Tower + CL（线上）', t['Precision@3'], t['Recall@3'], t['NDCG@3'], t['AUC'], t['Accuracy']]);
+      }
+      if (!rows.length) {
+        document.getElementById('metricsWrap').innerHTML = '<p class="muted">无可用指标数据。</p>';
+        return;
+      }
+      const thead = '<tr><th>模型</th><th>P@3</th><th>R@3</th><th>NDCG@3</th><th>AUC</th><th>Acc</th></tr>';
+      const tbody = rows.map((r) =>
+        '<tr><td>' + r[0] + '</td><td>' + fmt4(r[1]) + '</td><td>' + fmt4(r[2]) + '</td><td>' + fmt4(r[3]) +
+        '</td><td>' + fmt4(r[4]) + '</td><td>' + fmt4(r[5]) + '</td></tr>'
+      ).join('');
+      document.getElementById('metricsWrap').innerHTML =
+        '<table class="result"><thead>' + thead + '</thead><tbody>' + tbody + '</tbody></table>';
+    }
+
+    async function loadSamples() {
+      const res = await fetch('/api/samples');
+      if (!res.ok) {
+        document.getElementById('sampleSelect').innerHTML = '<option value="">（无样例文件）</option>';
+        return;
+      }
+      const data = await res.json();
+      samples = data.samples || [];
+      const sel = document.getElementById('sampleSelect');
+      sel.innerHTML = '<option value="">— 请选择 —</option>';
+      samples.forEach((s, i) => {
+        const o = document.createElement('option');
+        o.value = i;
+        o.textContent = '学生 #' + (s.student_id != null ? s.student_id : i) + ' · ' + (s.major || '') + ' · ' + (s.year_in_school || '');
+        sel.appendChild(o);
+      });
+    }
+
+    async function loadPopular() {
+      const res = await fetch('/api/popular');
+      const wrap = document.getElementById('popularWrap');
+      if (!res.ok) {
+        wrap.innerHTML = '<p class="muted">未找到 popular_scores.json</p>';
+        return;
+      }
+      const j = await res.json();
+      const rows = (j.sorted_by_score || []).map((x, idx) =>
+        '<tr><td>' + (idx + 1) + '</td><td>' + (x.name || '') + '</td><td>' + (x.score != null ? Number(x.score).toFixed(4) : '') + '</td></tr>'
+      ).join('');
+      wrap.innerHTML =
+        '<table class="result"><thead><tr><th>顺序</th><th>类别</th><th>热门度</th></tr></thead><tbody>' +
+        rows + '</tbody></table>';
+    }
+
+    async function loadMetrics() {
+      const res = await fetch('/api/metrics/deploy');
+      const wrap = document.getElementById('metricsWrap');
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        wrap.innerHTML = '<p class="err">' + (err.error || res.status) + '</p><p class="muted">' + (err.hint || '') + '</p>';
+        return;
+      }
+      renderMetrics(await res.json());
+    }
+
+    document.getElementById('btnLoadSample').addEventListener('click', () => {
+      const i = document.getElementById('sampleSelect').value;
+      if (i === '') return;
+      fillForm(samples[Number(i)]);
+      ratioChartFromSample(samples[Number(i)]);
+    });
+
+    document.getElementById('profileForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      showError('');
+      const form = e.target;
+      const payload = {};
+      const keys = ['age','gender','year_in_school','major','monthly_income','financial_aid',
+        'preferred_payment_method','total_spend_all','rigid_spend','rec_spend','rigid_ratio','aid_income_ratio'];
+      keys.forEach((k) => {
+        const v = form.elements.namedItem(k).value;
+        payload[k] = ['gender','year_in_school','major','preferred_payment_method'].indexOf(k) >= 0
+          ? v : parseFloat(v);
+      });
+      const kVal = parseInt(document.getElementById('inputK').value, 10);
+      if (!isNaN(kVal) && kVal > 0) payload.k = kVal;
+
+      const res = await fetch('/api/predict', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const out = await res.json();
+      if (!res.ok) {
+        showError(out.error + (out.detail ? ' — ' + out.detail : '') + (out.hint ? ' ' + out.hint : ''));
+        return;
+      }
+      const rows = (out.topk || []).map((r) =>
+        '<tr><td>' + r.rank + '</td><td>' + r.category + '</td><td>' + r.item_id +
+        '</td><td>' + r.logit.toFixed(4) + '</td><td>' + r.probability.toFixed(4) + '</td></tr>'
+      ).join('');
+      const ID2 = { '0': 'food', '1': 'transportation', '2': 'books_supplies', '3': 'entertainment',
+        '4': 'personal_care', '5': 'technology', '6': 'health_wellness', '7': 'miscellaneous' };
+      const logits = out.logits_by_item_id || {};
+      const allRows = Object.keys(logits).map(function (id) {
+        return { id: id, name: ID2[id] || id, v: logits[id] };
+      }).sort(function (a, b) { return b.v - a.v; }).map(function (x) {
+        return '<tr><td>' + x.name + '</td><td>' + x.id + '</td><td>' + Number(x.v).toFixed(4) + '</td></tr>';
+      }).join('');
+      document.getElementById('resultWrap').innerHTML =
+        '<p class="muted">' + (out.model_name || '') + '</p>' +
+        '<p class="muted" style="line-height:1.5;">说明：若多名用户 Top-3 类别相同，通常是因为模型在<strong>全数据</strong>上学到的「类别向量」与大多数用户向量点积后，<strong>相对排序</strong>仍接近「餐饮、书籍、数码」等全局强类别（与论文中热门基线较强一致）。这不代表推理未区分用户——请看下方<strong>全部 8 类 logit</strong>：不同学生分数高低不同，个性化体现在<strong>数值差异</strong>与完整排序上。</p>' +
+        '<table class="result"><thead><tr><th>排名</th><th>类别</th><th>item_id</th><th>logit</th><th>sigmoid</th></tr></thead><tbody>' +
+        rows + '</tbody></table>' +
+        '<h3 style="font-size:0.95rem;margin:1rem 0 0.4rem;">全部 8 类 logit（按分数降序）</h3>' +
+        '<table class="result"><thead><tr><th>类别</th><th>item_id</th><th>logit</th></tr></thead><tbody>' +
+        allRows + '</tbody></table>';
+    });
+
+    loadSamples();
+    loadPopular();
+    loadMetrics();
+    window.addEventListener('resize', () => { if (chart) chart.resize(); });
+  </script>
+</body>
+</html>
