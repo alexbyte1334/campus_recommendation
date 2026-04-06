@@ -22,6 +22,9 @@ env/
 *.pth
 *.pkl
 *.npy
+!deploy/artifacts/final_twotower_cl.pt
+!deploy/artifacts/final_preprocess.pkl
+!deploy/artifacts/item_embeddings.npy
 
 # Generated prediction outputs
 output/predictions/
