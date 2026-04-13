@@ -1,7 +1,8 @@
 """
 汇总各模型 metrics JSON，生成论文可用的对比表（CSV + 统一 JSON）。
 
-依赖：已运行 04_train_baseline.py、05_train_twotower.py、06_train_twotower_cl.py
+依赖：已运行 04_train_baseline.py、05_train_twotower.py、06_train_twotower_cl.py、
+06_train_twotower_cl_re.py（若要生成线上 CL+RE 行）
 （仅使用 Python 标准库，便于在无 pandas 环境下执行）
 """
 import csv
@@ -71,13 +72,11 @@ def main():
     all_rows = []
     all_rows.extend(rows_from_baseline(baseline))
     all_rows.extend(rows_from_twotower(twotower, "Two-Tower"))
-    all_rows.extend(rows_from_twotower(twotower_cl, "Two-Tower + CL"))
-    popdebias_path = os.path.join(METRIC_DIR, "twotower_cl_popdebias_metrics.json")
-    if os.path.isfile(popdebias_path):
-        twotower_cl_b = load_json("twotower_cl_popdebias_metrics.json")
-        all_rows.extend(
-            rows_from_twotower(twotower_cl_b, "Two-Tower + CL + Train Pop Debias (B)")
-        )
+    all_rows.extend(rows_from_twotower(twotower_cl, "Two-Tower + CL（对比基线，无 RE）"))
+    b_path = os.path.join(METRIC_DIR, "twotower_cl_re_metrics.json")
+    if os.path.isfile(b_path):
+        twotower_cl_re = load_json("twotower_cl_re_metrics.json")
+        all_rows.extend(rows_from_twotower(twotower_cl_re, "Two-Tower + CL + RE（线上）"))
 
     fieldnames = ["model", "split", "Precision@3", "Recall@3", "NDCG@3", "AUC", "Accuracy"]
 

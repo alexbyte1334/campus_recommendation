@@ -72,7 +72,7 @@
     "Accuracy": 0.7
   },
   {
-    "model": "Two-Tower + CL",
+    "model": "Two-Tower + CL（对比基线，无 RE）",
     "split": "val",
     "Precision@3": 0.7366666666666667,
     "Recall@3": 0.7366666666666667,
@@ -81,7 +81,7 @@
     "Accuracy": 0.72
   },
   {
-    "model": "Two-Tower + CL",
+    "model": "Two-Tower + CL（对比基线，无 RE）",
     "split": "test",
     "Precision@3": 0.7066666666666669,
     "Recall@3": 0.7066666666666669,
@@ -90,21 +90,21 @@
     "Accuracy": 0.705
   },
   {
-    "model": "Two-Tower + CL + Train Pop Debias (B)",
+    "model": "Two-Tower + CL + RE（线上）",
     "split": "val",
-    "Precision@3": 0.7333333333333334,
-    "Recall@3": 0.7333333333333334,
-    "NDCG@3": 0.7584906484255624,
-    "AUC": 0.8075111111111111,
-    "Accuracy": 0.7166666666666667
-  },
-  {
-    "model": "Two-Tower + CL + Train Pop Debias (B)",
-    "split": "test",
     "Precision@3": 0.7033333333333335,
     "Recall@3": 0.7033333333333335,
-    "NDCG@3": 0.7297194993846519,
-    "AUC": 0.7846888888888889,
-    "Accuracy": 0.7133333333333334
+    "NDCG@3": 0.7413401592471551,
+    "AUC": 0.7962666666666667,
+    "Accuracy": 0.7033333333333334
+  },
+  {
+    "model": "Two-Tower + CL + RE（线上）",
+    "split": "test",
+    "Precision@3": 0.7233333333333333,
+    "Recall@3": 0.7233333333333333,
+    "NDCG@3": 0.744300978356814,
+    "AUC": 0.7887777777777779,
+    "Accuracy": 0.7166666666666667
   }
 ]

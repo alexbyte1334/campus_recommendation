@@ -42,7 +42,7 @@
   <nav><a href="/">← 实验指标总表</a> · <strong>系统演示</strong></nav>
 
   <h1>校园消费推荐系统演示</h1>
-  <p class="sub">系统根据学生画像预测更可能偏好的消费类别。模型与预处理参数均从本地 <code>deploy/artifacts</code> 加载。</p>
+  <p class="sub">在线推荐仅使用 <strong>Two-Tower + CL + RE</strong>（<code>final_twotower_cl_re.pt</code> 等）；对比实验中的「无 RE」双塔+CL 不加载。模型与预处理从 <code>deploy/artifacts</code> 读取。</p>
 
   <section>
     <h2>① 学生画像：输入或选择</h2>
@@ -88,7 +88,7 @@
   <div class="two-col">
     <section>
       <h2>推荐结果</h2>
-      <p class="muted" style="margin-top:0;">展示模型推荐，并提供热门类别与历史结构作为参考。</p>
+      <p class="muted" style="margin-top:0;">下列「模型 Top-K」为 <strong>CL+RE</strong> 输出；可与热门、历史结构对照。</p>
       <div id="resultWrap"><p class="muted">填写画像并提交后显示。</p></div>
     </section>
     <section>
@@ -99,17 +99,23 @@
 
   <section>
     <h2>消费结构可视化（餐饮/交通 + 六类可推荐项支出）</h2>
-    <p class="muted">饼图使用餐饮/交通与六类的 <code>*_spend</code> 金额。模型用户塔使用画像、分档与六类在可推荐支出内的 <code>*_ratio</code>（载入样例时一并提交）；未填写占比时接口以均匀先验代替。下方「历史结构对照」为纯占比排序，可与模型推荐对比。</p>
+    <p class="muted">饼图使用餐饮/交通与六类的 <code>*_spend</code> 金额。<strong>CL+RE 线上模型</strong>默认使用画像/分档及聚合特征（不依赖 <code>*_ratio</code>）；若请求带齐六类 <code>*_ratio</code>，仅用于下方「历史结构对照」排序，不参与 CL+RE 主打分。</p>
     <div id="chart"></div>
   </section>
 
   <section>
     <h2>模型效果摘要（测试集）</h2>
-    <p class="muted">数据来自 <code>deploy/artifacts/metrics_summary.json</code>（与论文实验表一致）。</p>
+    <p class="muted">数据来自 <code>deploy/artifacts/metrics_summary.json</code>。「线上」行为 <strong>CL + RE</strong>；「无 RE」为对比基线。</p>
     <div id="metricsWrap"><p class="muted">加载中…</p></div>
   </section>
 
-  <p class="tech">说明：热门与历史结构仅作参考，在线推荐由已训练模型输出。</p>
+  <section>
+    <h2>当前网页推理模型（CL + RE）参数</h2>
+    <p class="muted">来自 <code>/api/deploy/info</code> 与 <code>POST /api/predict</code> 返回的 <code>online_inference</code>。</p>
+    <div id="onlineModelWrap"><p class="muted">加载中…</p></div>
+  </section>
+
+  <p class="tech">说明：热门与历史结构仅作参考；Top-K 列表为 CL+RE 部署权重输出。</p>
 
   <script>
     const SPEND_CHART_KEYS = [
@@ -182,7 +188,12 @@
       }
       if (j.twotower_cl_metrics && j.twotower_cl_metrics.test) {
         const t = j.twotower_cl_metrics.test;
-        rows.push(['Two-Tower + CL（线上）', t['Precision@3'], t['Recall@3'], t['NDCG@3'], t['AUC'], t['Accuracy']]);
+        rows.push(['Two-Tower + CL（对比基线，无 RE）', t['Precision@3'], t['Recall@3'], t['NDCG@3'], t['AUC'], t['Accuracy']]);
+      }
+      var bBlock = j.twotower_cl_re_metrics;
+      if (bBlock && bBlock.test) {
+        const t = bBlock.test;
+        rows.push(['Two-Tower + CL + RE（与网页推理一致）', t['Precision@3'], t['Recall@3'], t['NDCG@3'], t['AUC'], t['Accuracy']]);
       }
       if (!rows.length) {
         document.getElementById('metricsWrap').innerHTML = '<p class="muted">无可用指标数据。</p>';
@@ -242,6 +253,45 @@
       renderMetrics(await res.json());
     }
 
+    function renderOnlineModel(meta, predOk) {
+      const el = document.getElementById('onlineModelWrap');
+      if (!meta) {
+        el.innerHTML = '<p class="muted">无 model_meta.json</p>';
+        return;
+      }
+      var beta = meta.train_pop_debias_beta;
+      var alpha = meta.pop_debias_alpha;
+      var rows = [
+        ['deploy_variant', meta.deploy_variant || 'twotower_cl_re'],
+        ['uses_user_ratio_features', meta.uses_user_ratio_features === true ? '是（演示差异化推荐）' : (meta.uses_user_ratio_features === false ? '否' : '—')],
+        ['checkpoint', meta.checkpoint],
+        ['preprocess', meta.preprocess],
+        ['item_embeddings', meta.item_embeddings],
+        ['train_pop_debias_beta (B)', beta != null ? beta : '—'],
+        ['pop_debias_alpha (平滑)', alpha != null ? alpha : '—'],
+        ['lambda_cl', meta.lambda_cl != null ? meta.lambda_cl : '—'],
+        ['margin (CL)', meta.margin != null ? meta.margin : '—'],
+        ['推理器就绪', predOk ? '是' : '否'],
+      ];
+      var tb = rows.map(function (r) {
+        return '<tr><td>' + r[0] + '</td><td>' + (typeof r[1] === 'string' ? r[1] : String(r[1])) + '</td></tr>';
+      }).join('');
+      el.innerHTML =
+        '<table class="result"><thead><tr><th>项</th><th>值</th></tr></thead><tbody>' + tb + '</tbody></table>' +
+        '<p class="muted" style="margin-top:0.5rem;">完整训练超参见 <code>output/metrics/twotower_cl_re_metrics.json</code>（含 item 级 p_i 列表）。</p>';
+    }
+
+    async function loadOnlineModelInfo() {
+      const res = await fetch('/api/deploy/info');
+      const el = document.getElementById('onlineModelWrap');
+      if (!res.ok) {
+        el.innerHTML = '<p class="err">无法加载 /api/deploy/info</p>';
+        return;
+      }
+      const j = await res.json();
+      renderOnlineModel(j.model_meta || {}, !!j.predictor_ready);
+    }
+
     const RATIO_NAMES = ['books_supplies_ratio','entertainment_ratio',
       'personal_care_ratio','technology_ratio','health_wellness_ratio','miscellaneous_ratio'];
 
@@ -289,6 +339,10 @@
         return '<table class="result"><thead><tr><th>#</th><th>类别</th><th>id</th><th>消费占比</th></tr></thead><tbody>' + body + '</tbody></table>';
       }
       var html = '<p class="muted">' + (out.model_name || '') + '</p>';
+      if (out.online_inference) {
+        var oi = out.online_inference;
+        html += '<p class="muted" style="font-size:0.82rem;">本次推理：<code>' + (oi.checkpoint_file || '') + '</code> · train_pop_debias_beta=' + (oi.train_pop_debias_beta != null ? oi.train_pop_debias_beta : '—') + '</p>';
+      }
       if (out.topk && out.topk.length) {
         html += '<div class="kpi">';
         out.topk.forEach(function (r) {
@@ -343,6 +397,7 @@
     loadSamples();
     loadPopular();
     loadMetrics();
+    loadOnlineModelInfo();
     window.addEventListener('resize', () => { if (chart) chart.resize(); });
   </script>
 </body>

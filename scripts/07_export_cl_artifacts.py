@@ -1,11 +1,14 @@
 """
-将 Two-Tower + CL（或 + 训练期 popularity 校正 B）训练产物导出为 deploy/artifacts/ 下的可部署文件。
+将 **Two-Tower + CL + RE** 训练产物导出为 deploy/artifacts/（与对比用无 RE 基线文件彻底分割）。
+
+网页 / DeployPredictor **仅**读取：
+  final_twotower_cl_re.pt, final_preprocess_re.pkl, item_embeddings_re.npy
+
+无 RE 基线（twotower_cl）只应留在 models/ 与 metrics JSON 中做实验对比，勿覆盖上述 RE 部署文件。
 
 用法（在项目根目录）:
-    python scripts/07_export_cl_artifacts.py
-    python scripts/07_export_cl_artifacts.py --deploy-prefix twotower_cl_popdebias   # 默认：网页用 B 版
-
-    python scripts/07_export_cl_artifacts.py --deploy-prefix twotower_cl          # 导出无 B 基线到线上（对比用）
+    python scripts/06_train_twotower_cl_re.py
+    python scripts/07_export_cl_artifacts.py   # 默认从 models/twotower_cl_re.* 导出
 """
 import argparse
 import json
@@ -36,12 +39,18 @@ DEPLOY_SAMPLES = ROOT / "deploy" / "samples"
 # 与 02_build_dataset.py / item_features 一致（不含餐饮、交通）
 CATEGORY_NAMES = list(RECOMMENDATION_ITEM_COLS)
 
+# 与 recommend/deploy_predictor.py 一致（线上仅加载 RE 文件名）
+DEPLOY_CKPT_RE = "final_twotower_cl_re.pt"
+DEPLOY_PREPROCESS_RE = "final_preprocess_re.pkl"
+DEPLOY_EMB_RE = "item_embeddings_re.npy"
+
+
 def parse_export_args():
-    p = argparse.ArgumentParser(description="导出部署 artifacts")
+    p = argparse.ArgumentParser(description="导出 RE 模型到 deploy/artifacts（专用文件名 *_re）")
     p.add_argument(
         "--deploy-prefix",
-        default="twotower_cl_popdebias",
-        help="models/{prefix}.pt 与 {prefix}_preprocess.pkl 的文件名前缀（默认 popdebias 供演示）",
+        default="twotower_cl_re",
+        help="models 目录下权重前缀，必须为 twotower_cl_re（新模型）；基线 twotower_cl 不得用于本导出",
     )
     return p.parse_args()
 
@@ -52,15 +61,21 @@ def ensure_dirs():
 
 
 def require_models(prefix: str):
+    if prefix != "twotower_cl_re":
+        raise ValueError(
+            f"部署仅支持 RE 模型前缀 twotower_cl_re，收到 {prefix!r}。"
+            "无 RE 基线请保留在 models/twotower_cl.* 仅作对比，勿用本脚本覆盖线上 RE 文件。"
+        )
     pt = MODELS_DIR / f"{prefix}.pt"
     pkl = MODELS_DIR / f"{prefix}_preprocess.pkl"
     if not pt.is_file():
         raise FileNotFoundError(
-            f"缺少 {pt}，请先运行 scripts/06_train_twotower_cl.py --artifact-prefix {prefix} ..."
+            f"缺少 {pt}，请先运行 scripts/06_train_twotower_cl_re.py "
+            f"或 python scripts/06_train_twotower_cl.py --artifact-prefix {prefix} --pop-debias-beta 0.9"
         )
     if not pkl.is_file():
         raise FileNotFoundError(
-            f"缺少 {pkl}，请先运行 scripts/06_train_twotower_cl.py --artifact-prefix {prefix} ..."
+            f"缺少 {pkl}，请先训练 RE 模型（见上）。"
         )
 
 
@@ -71,10 +86,10 @@ def load_preprocess(prefix: str):
 
 
 def copy_model_and_preprocess(prefix: str):
-    shutil.copy2(MODELS_DIR / f"{prefix}.pt", DEPLOY_ARTIFACTS / "final_twotower_cl.pt")
+    shutil.copy2(MODELS_DIR / f"{prefix}.pt", DEPLOY_ARTIFACTS / DEPLOY_CKPT_RE)
     shutil.copy2(
         MODELS_DIR / f"{prefix}_preprocess.pkl",
-        DEPLOY_ARTIFACTS / "final_preprocess.pkl",
+        DEPLOY_ARTIFACTS / DEPLOY_PREPROCESS_RE,
     )
 
 
@@ -121,12 +136,13 @@ def export_feature_schema(preprocess):
 
 def export_metrics_summary():
     metrics = {}
-    for name in [
+    names = [
         "baseline_metrics.json",
         "twotower_metrics.json",
         "twotower_cl_metrics.json",
-        "twotower_cl_popdebias_metrics.json",
-    ]:
+        "twotower_cl_re_metrics.json",
+    ]
+    for name in names:
         path = OUTPUT_DIR / name
         if path.exists():
             with open(path, encoding="utf-8") as f:
@@ -165,9 +181,50 @@ def export_popular_scores():
 
 def export_sample_users():
     user_df = pd.read_csv(DATA_DIR / "user_features.csv")
-    # 演示页下拉：多几条便于对比不同画像与消费结构（字段需与训练 user_num_cols 一致，含六类 *_ratio）
+    # 演示页下拉样本采用分层抽样，而非 head(n)。
+    # 目标：尽量覆盖不同 major / year / gender，避免前几项样例过于相似导致推荐展示同质化。
     n = min(15, len(user_df))
-    sample_df = user_df.head(n)
+    if n == 0:
+        sample_df = user_df
+    else:
+        df = user_df.copy()
+        # income tertile: 0/1/2
+        try:
+            df["_income_bin"] = pd.qcut(
+                df["monthly_income"].rank(method="first"),
+                q=3,
+                labels=False,
+                duplicates="drop",
+            ).astype(int)
+        except Exception:
+            df["_income_bin"] = 0
+        df["_strata"] = (
+            df["major"].astype(str)
+            + "||"
+            + df["year_in_school"].astype(str)
+            + "||"
+            + df["gender"].astype(str)
+            + "||"
+            + df["_income_bin"].astype(str)
+        )
+        # 每个 strata 先拿 1 个，再按 student_id 顺序补齐到 n，保证可复现。
+        firsts = (
+            df.sort_values("student_id")
+            .groupby("_strata", sort=True, as_index=False)
+            .head(1)
+            .sort_values("student_id")
+        )
+        picked_ids = firsts["student_id"].tolist()
+        if len(picked_ids) < n:
+            rest_ids = df.loc[~df["student_id"].isin(picked_ids), "student_id"].sort_values().tolist()
+            picked_ids.extend(rest_ids[: n - len(picked_ids)])
+        picked_ids = picked_ids[:n]
+        sample_df = (
+            df[df["student_id"].isin(picked_ids)]
+            .assign(_ord=lambda x: x["student_id"].map({sid: i for i, sid in enumerate(picked_ids)}))
+            .sort_values("_ord")
+            .drop(columns=["_income_bin", "_strata", "_ord"], errors="ignore")
+        )
     sample_users = sample_df.to_dict(orient="records")
     for row in sample_users:
         for k, v in row.items():
@@ -258,14 +315,14 @@ def export_item_embeddings(preprocess, prefix: str):
 
     assert emb.shape[0] == len(CATEGORY_NAMES), f"期望 {len(CATEGORY_NAMES)} 行，得到 {emb.shape}"
 
-    np.save(DEPLOY_ARTIFACTS / "item_embeddings.npy", emb)
+    np.save(DEPLOY_ARTIFACTS / DEPLOY_EMB_RE, emb)
 
     meta_lines = [
         f"shape: {emb.shape}",
         f"item_order (row i): {[r[0] for r in rows]}",
         f"names: {item_df['item_name'].tolist()}",
     ]
-    with open(DEPLOY_ARTIFACTS / "item_embeddings_meta.txt", "w", encoding="utf-8") as f:
+    with open(DEPLOY_ARTIFACTS / "item_embeddings_re_meta.txt", "w", encoding="utf-8") as f:
         f.write("\n".join(meta_lines))
 
 
@@ -274,21 +331,21 @@ def export_model_meta(prefix: str):
     emb_dim = int(preprocess.get("emb_dim", 4))
     tower_dim = int(preprocess.get("tower_dim", 16))
     beta = float(preprocess.get("train_pop_debias_beta") or 0.0)
-    if beta != 0.0:
-        name = "Two-Tower + CL + Train-Time Popularity Debiasing (B)"
-    else:
-        name = "Two-Tower + Contrastive Learning"
+    name = "Two-Tower + CL + RE（训练期 popularity 校正）"
     meta = {
         "model_name": name,
-        "checkpoint": "final_twotower_cl.pt",
-        "preprocess": "final_preprocess.pkl",
-        "item_embeddings": "item_embeddings.npy",
+        "deploy_variant": "twotower_cl_re",
+        "checkpoint": DEPLOY_CKPT_RE,
+        "preprocess": DEPLOY_PREPROCESS_RE,
+        "item_embeddings": DEPLOY_EMB_RE,
         "tower_dim": tower_dim,
         "field_embedding_dim": emb_dim,
         "topk_default": 3,
         "num_items": len(CATEGORY_NAMES),
-        "deploy_artifact_prefix": prefix,
+        "train_source_prefix": prefix,
         "train_pop_debias_beta": beta,
+        "train_pop_debias_alpha": float(preprocess.get("train_pop_debias_alpha", 0.0) or 0.0),
+        "train_pop_debias_f": str(preprocess.get("train_pop_debias_f") or "linear"),
     }
 
     cl_metrics_path = OUTPUT_DIR / f"{prefix}_metrics.json"
@@ -303,6 +360,20 @@ def export_model_meta(prefix: str):
             "tower_dim",
             "pop_debias_beta",
             "pop_debias_alpha",
+            "pop_debias_f",
+            "pop_rank_reg_lambda",
+            "pop_rank_reg_tau",
+            "pop_reweight_pop_pos",
+            "pop_reweight_rare_pos",
+            "uses_user_ratio_features",
+            "uses_profile_agg_features",
+            "uses_group_prior_features",
+            "group_prior_alpha",
+            "soft_label_lambda",
+            "soft_label_temperature",
+            "soft_label_pos_mass",
+            "user_div_reg_lambda",
+            "top_spend_loss_lambda",
         ]:
             if key in cl_metrics:
                 meta[key] = cl_metrics[key]

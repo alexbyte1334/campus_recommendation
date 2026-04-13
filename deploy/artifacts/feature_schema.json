@@ -10,7 +10,12 @@
     "monthly_income",
     "financial_aid",
     "food_consumption_tier",
-    "transport_consumption_tier"
+    "transport_consumption_tier",
+    "monthly_income_log",
+    "aid_income_ratio",
+    "age_income_interact",
+    "tier_abs_sum",
+    "tier_gap"
   ],
   "item_categorical_columns": [
     "item_id"
@@ -25,7 +30,12 @@
     "monthly_income",
     "financial_aid",
     "food_consumption_tier",
-    "transport_consumption_tier"
+    "transport_consumption_tier",
+    "monthly_income_log",
+    "aid_income_ratio",
+    "age_income_interact",
+    "tier_abs_sum",
+    "tier_gap"
   ],
   "feature_columns": [
     "gender",
@@ -36,14 +46,24 @@
     "monthly_income",
     "financial_aid",
     "food_consumption_tier",
-    "transport_consumption_tier"
+    "transport_consumption_tier",
+    "monthly_income_log",
+    "aid_income_ratio",
+    "age_income_interact",
+    "tier_abs_sum",
+    "tier_gap"
   ],
   "numeric_columns": [
     "age",
     "monthly_income",
     "financial_aid",
     "food_consumption_tier",
-    "transport_consumption_tier"
+    "transport_consumption_tier",
+    "monthly_income_log",
+    "aid_income_ratio",
+    "age_income_interact",
+    "tier_abs_sum",
+    "tier_gap"
   ],
   "categorical_columns": [
     "gender",
@@ -71,6 +91,11 @@
     "tower_dim",
     "train_pop_debias_alpha",
     "train_pop_debias_p",
-    "train_pop_debias_beta"
+    "train_pop_debias_beta",
+    "train_pop_debias_f",
+    "group_prior_feature_cols",
+    "group_prior_keys",
+    "group_prior_lookup",
+    "group_prior_global"
   ]
 }

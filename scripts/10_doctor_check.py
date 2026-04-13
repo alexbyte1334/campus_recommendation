@@ -50,9 +50,9 @@ def main() -> None:
     files = [
         ROOT / "README.md",
         ROOT / "requirements.txt",
-        ROOT / "deploy" / "artifacts" / "final_twotower_cl.pt",
-        ROOT / "deploy" / "artifacts" / "final_preprocess.pkl",
-        ROOT / "deploy" / "artifacts" / "item_embeddings.npy",
+        ROOT / "deploy" / "artifacts" / "final_twotower_cl_re.pt",
+        ROOT / "deploy" / "artifacts" / "final_preprocess_re.pkl",
+        ROOT / "deploy" / "artifacts" / "item_embeddings_re.npy",
         ROOT / "deploy" / "artifacts" / "feature_schema.json",
         ROOT / "deploy" / "artifacts" / "category_mapping.json",
         ROOT / "deploy" / "artifacts" / "model_meta.json",

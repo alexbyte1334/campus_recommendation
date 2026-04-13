@@ -1,7 +1,8 @@
 """
-仅依赖 deploy/artifacts/ 下的部署文件做 Two-Tower + CL 用户向量推理与 Top-K 类别推荐。
+仅依赖 deploy/artifacts/ 下的 **Two-Tower + CL + RE** 部署文件做推理（与对比用基线 CL 文件分割）。
 
-与训练脚本一致：用户塔输出与预计算 item 向量做点积（同 forward 中 score）。
+加载：final_twotower_cl_re.pt、final_preprocess_re.pkl、item_embeddings_re.npy。
+若 preprocess 含 train_pop_debias_beta / train_pop_debias_p，对 raw logit 做训练期一致的校正：logit -= β·f(p_i)，f∈{linear,log,logit}。
 """
 from __future__ import annotations
 
@@ -14,12 +15,18 @@ import numpy as np
 import pandas as pd
 import torch
 
+from recommend.pop_debias import transform_torch
 from recommend.rec_items import RECOMMENDATION_ITEM_COLS
 from recommend.twotower_cl import TwoTowerCL
 
 # 与 data / item_features 中推荐类顺序一致（item_id 0..n-1；不含餐饮、交通）
 CATEGORY_NAMES: tuple[str, ...] = RECOMMENDATION_ITEM_COLS
 RATIO_KEYS = tuple(f"{n}_ratio" for n in CATEGORY_NAMES)
+
+# 线上仅 RE 模型；与对比基线权重文件名彻底分开
+CKPT_RE = "final_twotower_cl_re.pt"
+PREPROCESS_RE = "final_preprocess_re.pkl"
+ITEM_EMB_RE = "item_embeddings_re.npy"
 
 
 def _apply_api_aliases(payload: dict[str, Any], aliases: dict[str, str]) -> dict[str, Any]:
@@ -28,6 +35,28 @@ def _apply_api_aliases(payload: dict[str, Any], aliases: dict[str, str]) -> dict
         if alias in merged and canonical not in merged:
             merged[canonical] = merged[alias]
     return merged
+
+
+def _derive_numeric_feature(u: dict[str, Any], col: str) -> float | None:
+    try:
+        age = float(u.get("age"))
+        inc = float(u.get("monthly_income"))
+        aid = float(u.get("financial_aid"))
+        ft = float(u.get("food_consumption_tier"))
+        tt = float(u.get("transport_consumption_tier"))
+    except (TypeError, ValueError):
+        age = inc = aid = ft = tt = None
+    if col == "monthly_income_log" and inc is not None:
+        return float(np.log1p(max(inc, 0.0)))
+    if col == "aid_income_ratio" and inc is not None and aid is not None:
+        return float(aid / (max(inc, 0.0) + 1.0))
+    if col == "age_income_interact" and age is not None and inc is not None:
+        return float(age * np.log1p(max(inc, 0.0)))
+    if col == "tier_abs_sum" and ft is not None and tt is not None:
+        return float(abs(ft) + abs(tt))
+    if col == "tier_gap" and ft is not None and tt is not None:
+        return float(ft - tt)
+    return None
 
 
 class DeployPredictor:
@@ -44,14 +73,17 @@ class DeployPredictor:
         self._device = torch.device("cpu")
         self._train_pop_debias_beta: float = 0.0
         self._train_pop_debias_p: np.ndarray | None = None
+        self._train_pop_debias_f: str = "linear"
 
         self._load_json("feature_schema.json", "feature_schema")
         self._load_json("category_mapping.json", "category_mapping")
         self._load_json("model_meta.json", "meta")
 
-        pkl_path = self.root / "final_preprocess.pkl"
+        pkl_path = self.root / PREPROCESS_RE
         if not pkl_path.is_file():
-            raise FileNotFoundError(f"缺少部署预处理文件: {pkl_path}")
+            raise FileNotFoundError(
+                f"缺少 RE 版预处理: {pkl_path}（请运行 07_export_cl_artifacts.py 导出 twotower_cl_re）"
+            )
         with open(pkl_path, "rb") as f:
             self.preprocess = pickle.load(f)
 
@@ -60,21 +92,23 @@ class DeployPredictor:
         if b is not None and float(b) != 0.0 and p is not None:
             self._train_pop_debias_beta = float(b)
             self._train_pop_debias_p = np.asarray(p, dtype=np.float64).reshape(-1)
+            self._train_pop_debias_f = str(self.preprocess.get("train_pop_debias_f") or "linear")
         else:
             self._train_pop_debias_beta = 0.0
             self._train_pop_debias_p = None
+            self._train_pop_debias_f = str(self.preprocess.get("train_pop_debias_f") or "none")
 
-        emb_path = self.root / "item_embeddings.npy"
+        emb_path = self.root / ITEM_EMB_RE
         if not emb_path.is_file():
-            raise FileNotFoundError(f"缺少 item 向量: {emb_path}")
+            raise FileNotFoundError(f"缺少 RE 版 item 向量: {emb_path}")
         self.item_embeddings = np.load(emb_path)
         if self.item_embeddings.ndim != 2:
-            raise ValueError("item_embeddings.npy 应为二维 (num_items, dim)")
+            raise ValueError(f"{ITEM_EMB_RE} 应为二维 (num_items, dim)")
 
         self._build_model()
-        ckpt_path = self.root / "final_twotower_cl.pt"
+        ckpt_path = self.root / CKPT_RE
         if not ckpt_path.is_file():
-            raise FileNotFoundError(f"缺少模型权重: {ckpt_path}")
+            raise FileNotFoundError(f"缺少 RE 版模型权重: {ckpt_path}")
         ckpt = torch.load(ckpt_path, map_location=self._device, weights_only=False)
         state = ckpt["model_state_dict"] if isinstance(ckpt, dict) and "model_state_dict" in ckpt else ckpt
         self.model.load_state_dict(state)
@@ -148,8 +182,24 @@ class DeployPredictor:
             cat_ids.append(vid)
 
         num_row: list[float] = []
+        gp_cols = self.preprocess.get("group_prior_feature_cols") or []
+        gp_vals_by_col: dict[str, float] = {}
+        if gp_cols:
+            gp_keys = self.preprocess.get("group_prior_keys") or []
+            gp_lookup = self.preprocess.get("group_prior_lookup") or {}
+            gp_global = self.preprocess.get("group_prior_global") or [0.0] * len(gp_cols)
+            key = "||".join(str(u.get(k, "")) for k in gp_keys)
+            vals = gp_lookup.get(key, gp_global)
+            gp_vals_by_col = {c: float(vals[i]) for i, c in enumerate(gp_cols)}
         for col in user_num_cols:
             if col not in u or u[col] is None:
+                if col in gp_vals_by_col:
+                    num_row.append(gp_vals_by_col[col])
+                    continue
+                derived = _derive_numeric_feature(u, col)
+                if derived is not None:
+                    num_row.append(derived)
+                    continue
                 if col.endswith("_ratio"):
                     # 无历史占比时：均匀先验，经与训练一致的 StandardScaler 变换
                     num_row.append(1.0 / 6.0)
@@ -180,8 +230,9 @@ class DeployPredictor:
         if self._train_pop_debias_p is not None and self._train_pop_debias_beta != 0.0:
             p_t = torch.tensor(self._train_pop_debias_p, dtype=torch.float32, device=self._device)
             n = min(logits.shape[0], p_t.shape[0])
+            fp = transform_torch(p_t[:n], self._train_pop_debias_f)
             logits = logits.clone()
-            logits[:n] = logits[:n] - self._train_pop_debias_beta * p_t[:n]
+            logits[:n] = logits[:n] - self._train_pop_debias_beta * fp
         return logits.cpu().numpy()
 
     def _rows_from_order(
@@ -263,10 +314,25 @@ class DeployPredictor:
         by_id_prob = {str(i): float(probs[i]) for i in range(n)}
 
         out: dict[str, Any] = {
-            "model_name": self.meta.get("model_name", "Two-Tower + CL"),
+            "model_name": self.meta.get("model_name", "Two-Tower + CL + RE"),
             "topk": topk,
             "logits_by_item_id": by_id,
             "probability_by_item_id": by_id_prob,
+        }
+        out["online_inference"] = {
+            "variant": self.meta.get("deploy_variant", "twotower_cl_re"),
+            "checkpoint_file": CKPT_RE,
+            "preprocess_file": PREPROCESS_RE,
+            "item_embeddings_file": ITEM_EMB_RE,
+            "train_pop_debias_beta": float(self._train_pop_debias_beta),
+            "train_pop_debias_f": self._train_pop_debias_f,
+            "train_pop_debias_alpha": float(self.preprocess.get("train_pop_debias_alpha", 0.0) or 0.0),
+            "train_pop_debias_p": (
+                self._train_pop_debias_p.tolist()
+                if self._train_pop_debias_p is not None
+                else None
+            ),
+            "note": "网页/API 仅加载 RE 版权重；无 RE 的 Two-Tower+CL 基线仅作实验对比（models/twotower_cl.pt），不参与此推理。",
         }
 
         # 全局热门 Top-K（训练集正样本比例，非模型分数）
@@ -327,7 +393,7 @@ class DeployPredictor:
                 "二者差异越大，说明模型未简单复现占比，而利用了更多信号。"
             )
         else:
-            comp["interpretation"] = "补充 food_ratio 等 8 个占比字段后，可对比 structure_topk 与模型推荐。"
+            comp["interpretation"] = "补充 6 个推荐类占比字段（*_ratio）后，可对比 structure_topk 与模型推荐。"
 
         out["comparison"] = comp
         return out

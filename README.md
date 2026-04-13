@@ -10,7 +10,7 @@ data/processed/        # 特征表、交互表、train/val/test
 scripts/               # 02–10 编号流水线脚本
 recommend/             # 模型定义、部署预测器、基线与常量
 models/                # 训练输出的 .pt 与 preprocess.pkl
-deploy/artifacts/      # 线上推理唯一依赖（权重、预处理、item 向量、JSON）
+deploy/artifacts/      # 线上仅 CL+RE：final_twotower_cl_re.pt、final_preprocess_re.pkl、item_embeddings_re.npy
 deploy/samples/        # 演示用 sample_users.json（导出脚本写入，默认 15 条）
 output/metrics/        # 各模型 metrics JSON 与 all_models_comparison.*
 app.py                 # Flask：/ 指标总表，/demo 系统演示
@@ -34,16 +34,22 @@ python scripts/02_build_dataset.py      # user/item/interactions
 python scripts/03_split_dataset.py        # 按学生划分
 python scripts/04_train_baseline.py      # Popular / LR 等
 python scripts/05_train_twotower.py      # 双塔
-# 双塔 + CL：保留无 B 基线与训练期 popularity 校正（B）两套权重，供论文对比
+# 对比基线：无 RE 的双塔+CL（仅 models/ + 指标表，不写入网页推理文件）
 python scripts/06_train_twotower_cl.py --artifact-prefix twotower_cl --pop-debias-beta 0
-python scripts/06_train_twotower_cl.py --artifact-prefix twotower_cl_popdebias --pop-debias-beta 1.2
+# 新模型 CL+RE（默认不使用 *_ratio，改用画像/分档聚合特征 + 软标签 + 去坍塌正则）
+python scripts/06_train_twotower_cl_re.py
 python scripts/07_export_metrics_summary.py
-python scripts/07_export_cl_artifacts.py   # 默认导出 twotower_cl_popdebias → 网页推荐
-# 若需把无 B 基线推到线上：python scripts/07_export_cl_artifacts.py --deploy-prefix twotower_cl
+python scripts/07_export_cl_artifacts.py   # 仅从 twotower_cl_re 复制到 final_*_re.*，供网页/API
 python scripts/10_doctor_check.py          # 答辩前建议必跑
 ```
 
-部署推理与训练一致：若 `final_preprocess.pkl` 含 `train_pop_debias_beta` 与 `train_pop_debias_p`，`deploy_predictor` 会对 raw logit 做 `logit -= beta * p_i`（\(p_i\) 为训练集平滑正样本率）。
+可选自动调参（A/B/C/D 共 8-12 组）：
+
+```bash
+python scripts/06_tune_twotower_cl_re.py --max-runs 10
+```
+
+`deploy_predictor` **只**加载 `final_*_re.*`。推理时对 raw logit 与训练一致：`logit -= β·f(p_i)`，`f` 由 `train_pop_debias_f` 指定（`linear` / `log` / `logit`）。`06_train_twotower_cl_re.py` 还在训练里加入与热门 Top-3 对齐的可微正则、正样本重加权、软标签与用户向量去坍塌正则（仅训练期，不写入 preprocess）。
 
 ## 演示与推理
 
@@ -63,7 +69,7 @@ python scripts/08_test_inference.py --sample-index 3
 
 ## API 说明
 
-**POST** `/api/predict`：JSON 需包含画像与分档字段；**建议同时传六类占比** `books_supplies_ratio` … `miscellaneous_ratio`（与训练一致，否则部署端对缺失项用 **1/6** 再标准化）。
+**POST** `/api/predict`：JSON 需包含画像与分档字段。当前线上 CL+RE 默认不依赖 `*_ratio`（传了也仅用于页面的结构对照，不影响模型主打分）。
 
 示例（含占比，推荐与 `feature_schema.json` 一致）：
 
@@ -99,9 +105,9 @@ curl -s -X POST http://127.0.0.1:5000/api/predict \
 ## 设计要点（只读）
 
 - **推荐候选**仅 6 类（见 `recommend/rec_items.py` 中 `RECOMMENDATION_ITEM_COLS`）。
-- **物品塔**不喂全样本汇总的「热门/均值」常数特征，避免全员同一排序；**用户塔**含六类 `*_ratio`，与当前高 P@3/NDCG 直接相关（详见 `项目概括.md`）。
+- **物品塔**不喂全样本汇总的「热门/均值」常数特征；**当前 CL+RE 用户塔**默认使用画像/分档及其聚合特征（不依赖 `*_ratio`）。
 - 线上模型为 **Two-Tower + CL**；权重与预处理以 `deploy/artifacts/` 为准。
 
 ## 文档
 
-- 任务背景、标签构造、特征与实验表：**`项目概括.md`**
+- 任务背景、完整训练/调试过程与实验表：**`项目总结.md`**
