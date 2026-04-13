@@ -1,9 +1,16 @@
 import os
+import sys
 import json
 import pickle
 import random
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
+
+_ROOT = Path(__file__).resolve().parent.parent
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
 
 import torch
 import torch.nn as nn
@@ -59,20 +66,11 @@ safe_user_cols = [
     "monthly_income",
     "financial_aid",
     "preferred_payment_method",
-    "total_spend_all",
-    "rigid_spend",
-    "rec_spend",
-    "rigid_ratio",
-    "aid_income_ratio"
+    "food_consumption_tier",
+    "transport_consumption_tier",
 ]
 
-item_cols = [
-    "item_id",
-    "mean_amount",
-    "std_amount",
-    "mean_ratio",
-    "popularity_rank"
-]
+item_cols = ["item_id"]
 
 user_model = user_features[safe_user_cols].copy()
 item_model = item_features[item_cols].copy()
@@ -96,28 +94,22 @@ user_cat_cols = [
     "gender",
     "year_in_school",
     "major",
-    "preferred_payment_method"
+    "preferred_payment_method",
 ]
 
 user_num_cols = [
     "age",
     "monthly_income",
     "financial_aid",
-    "total_spend_all",
-    "rigid_spend",
-    "rec_spend",
-    "rigid_ratio",
-    "aid_income_ratio"
+    "food_consumption_tier",
+    "transport_consumption_tier",
 ]
 
 item_cat_cols = ["item_id"]
 
-item_num_cols = [
-    "mean_amount",
-    "std_amount",
-    "mean_ratio",
-    "popularity_rank"
-]
+# 物品侧不用全样本汇总的数值（mean_ratio、popularity_rank、mean_amount、std_amount）：
+# 它们对同一 item_id 为常数，会把「全局热门/金额层级」写进物品塔，排序易退化为热门序。
+item_num_cols = []
 
 target_col = "label"
 
@@ -150,15 +142,16 @@ for df in [train_model, val_model, test_model]:
 # 数值标准化
 # =========================
 user_scaler = StandardScaler()
-item_scaler = StandardScaler()
+item_scaler = StandardScaler() if item_num_cols else None
 
 train_model[user_num_cols] = user_scaler.fit_transform(train_model[user_num_cols])
 val_model[user_num_cols] = user_scaler.transform(val_model[user_num_cols])
 test_model[user_num_cols] = user_scaler.transform(test_model[user_num_cols])
 
-train_model[item_num_cols] = item_scaler.fit_transform(train_model[item_num_cols])
-val_model[item_num_cols] = item_scaler.transform(val_model[item_num_cols])
-test_model[item_num_cols] = item_scaler.transform(test_model[item_num_cols])
+if item_num_cols:
+    train_model[item_num_cols] = item_scaler.fit_transform(train_model[item_num_cols])
+    val_model[item_num_cols] = item_scaler.transform(val_model[item_num_cols])
+    test_model[item_num_cols] = item_scaler.transform(test_model[item_num_cols])
 
 # 保存预处理器
 with open(os.path.join(MODEL_DIR, "twotower_preprocess.pkl"), "wb") as f:
@@ -182,7 +175,10 @@ class InteractionDataset(Dataset):
         self.user_cat = self.df[user_cat_cols].values.astype(np.int64)
         self.user_num = self.df[user_num_cols].values.astype(np.float32)
         self.item_cat = self.df[item_cat_cols].values.astype(np.int64)
-        self.item_num = self.df[item_num_cols].values.astype(np.float32)
+        if item_num_cols:
+            self.item_num = self.df[item_num_cols].values.astype(np.float32)
+        else:
+            self.item_num = np.empty((len(self.df), 0), dtype=np.float32)
         self.labels = self.df[target_col].values.astype(np.float32)
 
     def __len__(self):

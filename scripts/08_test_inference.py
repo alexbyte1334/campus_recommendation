@@ -52,7 +52,7 @@ def main() -> None:
         sys.exit(1)
 
     user = samples[args.sample_index]
-    # 推理不需要 student_id 与 *_ratio，但保留也不影响
+    # student_id 仅展示用；*_ratio 缺省时部署端会用均匀先验填充
     predictor = DeployPredictor(args.artifacts)
     out = predictor.predict_topk(user, k=args.k)
 

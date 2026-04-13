@@ -14,19 +14,11 @@ import numpy as np
 import pandas as pd
 import torch
 
+from recommend.rec_items import RECOMMENDATION_ITEM_COLS
 from recommend.twotower_cl import TwoTowerCL
 
-# 与 data / item_features 中 8 类顺序一致（item_id 0..7）
-CATEGORY_NAMES = (
-    "food",
-    "transportation",
-    "books_supplies",
-    "entertainment",
-    "personal_care",
-    "technology",
-    "health_wellness",
-    "miscellaneous",
-)
+# 与 data / item_features 中推荐类顺序一致（item_id 0..n-1；不含餐饮、交通）
+CATEGORY_NAMES: tuple[str, ...] = RECOMMENDATION_ITEM_COLS
 RATIO_KEYS = tuple(f"{n}_ratio" for n in CATEGORY_NAMES)
 
 
@@ -50,6 +42,8 @@ class DeployPredictor:
         self.item_embeddings: np.ndarray = np.array([])
         self.model: TwoTowerCL | None = None
         self._device = torch.device("cpu")
+        self._train_pop_debias_beta: float = 0.0
+        self._train_pop_debias_p: np.ndarray | None = None
 
         self._load_json("feature_schema.json", "feature_schema")
         self._load_json("category_mapping.json", "category_mapping")
@@ -60,6 +54,15 @@ class DeployPredictor:
             raise FileNotFoundError(f"缺少部署预处理文件: {pkl_path}")
         with open(pkl_path, "rb") as f:
             self.preprocess = pickle.load(f)
+
+        b = self.preprocess.get("train_pop_debias_beta")
+        p = self.preprocess.get("train_pop_debias_p")
+        if b is not None and float(b) != 0.0 and p is not None:
+            self._train_pop_debias_beta = float(b)
+            self._train_pop_debias_p = np.asarray(p, dtype=np.float64).reshape(-1)
+        else:
+            self._train_pop_debias_beta = 0.0
+            self._train_pop_debias_p = None
 
         emb_path = self.root / "item_embeddings.npy"
         if not emb_path.is_file():
@@ -83,7 +86,11 @@ class DeployPredictor:
             with open(pop_path, encoding="utf-8") as f:
                 pop_json = json.load(f)
             m = pop_json.get("item_id_to_popularity") or {}
-            self._pop_vec = np.array([float(m[str(i)]) for i in range(len(CATEGORY_NAMES))], dtype=np.float64)
+            if m:
+                n_pop = max(int(k) for k in m.keys()) + 1
+                self._pop_vec = np.array([float(m.get(str(i), 0.0)) for i in range(n_pop)], dtype=np.float64)
+            else:
+                self._pop_vec = None
 
     def _load_json(self, name: str, attr: str) -> None:
         path = self.root / name
@@ -142,9 +149,14 @@ class DeployPredictor:
 
         num_row: list[float] = []
         for col in user_num_cols:
-            if col not in u:
-                raise KeyError(f"缺少用户数值特征: {col}")
-            num_row.append(float(u[col]))
+            if col not in u or u[col] is None:
+                if col.endswith("_ratio"):
+                    # 无历史占比时：均匀先验，经与训练一致的 StandardScaler 变换
+                    num_row.append(1.0 / 6.0)
+                else:
+                    raise KeyError(f"缺少用户数值特征: {col}")
+            else:
+                num_row.append(float(u[col]))
 
         num_scaled = scaler.transform(pd.DataFrame([num_row], columns=user_num_cols))
 
@@ -155,7 +167,7 @@ class DeployPredictor:
     @torch.inference_mode()
     def predict_scores(self, user: dict[str, Any]) -> np.ndarray:
         """
-        返回长度 8 的 logit 分数，下标与 item_id 0..7 及 item_embeddings 行一致。
+        返回长度 num_items 的 logit 分数，下标与 item_id 及 item_embeddings 行一致。
         """
         if self.model is None:
             raise RuntimeError("模型未初始化")
@@ -165,6 +177,11 @@ class DeployPredictor:
 
         item_t = torch.tensor(self.item_embeddings, dtype=torch.float32, device=self._device)
         logits = torch.matmul(user_vec, item_t.T).squeeze(0)
+        if self._train_pop_debias_p is not None and self._train_pop_debias_beta != 0.0:
+            p_t = torch.tensor(self._train_pop_debias_p, dtype=torch.float32, device=self._device)
+            n = min(logits.shape[0], p_t.shape[0])
+            logits = logits.clone()
+            logits[:n] = logits[:n] - self._train_pop_debias_beta * p_t[:n]
         return logits.cpu().numpy()
 
     def _rows_from_order(
@@ -191,7 +208,7 @@ class DeployPredictor:
         return rows
 
     def _structure_topk_from_ratios(self, user: dict[str, Any], k: int) -> list[dict[str, Any]] | None:
-        """由 8 类消费占比直接排序得到的 Top-K（不含画像，仅反映历史消费结构）。"""
+        """由「六类可推荐项」消费占比直接排序得到的 Top-K（请求需带齐对应 *_ratio）。"""
         scores = []
         for i, rk in enumerate(RATIO_KEYS):
             if rk not in user or user[rk] is None:
@@ -216,11 +233,11 @@ class DeployPredictor:
             )
         return rows
 
-    def _popular_topk_indices(self, k: int) -> np.ndarray:
+    def _popular_topk_indices(self, n: int) -> np.ndarray:
         """训练集全局热门（与 04_train_baseline 一致）。"""
-        if self._pop_vec is None:
-            return np.argsort(-np.zeros(len(CATEGORY_NAMES)))
-        return np.argsort(-self._pop_vec)
+        if self._pop_vec is None or len(self._pop_vec) < n:
+            return np.argsort(-np.zeros(max(n, 1)))
+        return np.argsort(-self._pop_vec[:n])
 
     def predict_topk(
         self,
@@ -254,7 +271,7 @@ class DeployPredictor:
 
         # 全局热门 Top-K（训练集正样本比例，非模型分数）
         if self._pop_vec is not None:
-            pop_order = self._popular_topk_indices(len(CATEGORY_NAMES))[:k]
+            pop_order = self._popular_topk_indices(n)[:k]
             out["popular_topk"] = []
             for rank, idx in enumerate(pop_order, start=1):
                 iid = int(idx)

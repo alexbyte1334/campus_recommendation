@@ -1,12 +1,18 @@
 {
-  "model_name": "Two-Tower + Contrastive Learning",
+  "model_name": "Two-Tower + CL + Train-Time Popularity Debiasing (B)",
   "checkpoint": "final_twotower_cl.pt",
   "preprocess": "final_preprocess.pkl",
   "item_embeddings": "item_embeddings.npy",
-  "tower_dim": 16,
-  "field_embedding_dim": 4,
+  "tower_dim": 32,
+  "field_embedding_dim": 8,
   "topk_default": 3,
-  "best_epoch": 3,
-  "lambda_cl": 0.2,
-  "margin": 0.2
+  "num_items": 6,
+  "deploy_artifact_prefix": "twotower_cl_popdebias",
+  "train_pop_debias_beta": 1.2,
+  "best_epoch": 9,
+  "lambda_cl": 0.35,
+  "margin": 0.2,
+  "emb_dim": 8,
+  "pop_debias_beta": 1.2,
+  "pop_debias_alpha": 5.0
 }

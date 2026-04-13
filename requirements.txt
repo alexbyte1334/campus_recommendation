@@ -7,3 +7,6 @@ torch>=2.0,<3
 
 # Web prototype
 flask>=3.0,<4
+
+# 公开数据集下载（Kaggle Hub，本课题原始表）
+kagglehub>=1.0,<2

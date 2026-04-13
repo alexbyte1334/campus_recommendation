@@ -20,10 +20,14 @@ def load_json(name):
 
 def rows_from_baseline(data):
     rows = []
-    for model_key, human in (
+    baseline_models = [
         ("popular_baseline", "Popular Baseline"),
+        ("inverted_popular_baseline", "Inverted-Popular (1-p)"),
         ("logistic_regression", "Logistic Regression"),
-    ):
+    ]
+    for model_key, human in baseline_models:
+        if model_key not in data:
+            continue
         block = data[model_key]
         for split in ("val", "test"):
             m = block[split]
@@ -68,6 +72,12 @@ def main():
     all_rows.extend(rows_from_baseline(baseline))
     all_rows.extend(rows_from_twotower(twotower, "Two-Tower"))
     all_rows.extend(rows_from_twotower(twotower_cl, "Two-Tower + CL"))
+    popdebias_path = os.path.join(METRIC_DIR, "twotower_cl_popdebias_metrics.json")
+    if os.path.isfile(popdebias_path):
+        twotower_cl_b = load_json("twotower_cl_popdebias_metrics.json")
+        all_rows.extend(
+            rows_from_twotower(twotower_cl_b, "Two-Tower + CL + Train Pop Debias (B)")
+        )
 
     fieldnames = ["model", "split", "Precision@3", "Recall@3", "NDCG@3", "AUC", "Accuracy"]
 

@@ -1,0 +1,26 @@
+{
+  "config": {
+    "popular_smoothing_alpha": 8.0,
+    "popular_train_subsample_frac": 0.52,
+    "popular_train_subsample_seed": 42,
+    "popular_blend_with_noise": 0.52,
+    "logistic_regression_C": 0.08,
+    "logistic_major_item_cross": true
+  },
+  "diagnostics": {
+    "val": {
+      "mean_jaccard_lr_vs_popular_topk": 0.26299999999999996,
+      "std_jaccard_lr_vs_popular_topk": 0.1221924711264978,
+      "fraction_users_identical_topk_to_popular": 0.0,
+      "n_users": 100,
+      "note": "Jaccard 为逐用户 Top-K 物品集合与 Popular Top-K 的重叠度；越低说明 LR 越非「纯热门」。"
+    },
+    "test": {
+      "mean_jaccard_lr_vs_popular_topk": 0.251,
+      "std_jaccard_lr_vs_popular_topk": 0.11268983982595768,
+      "fraction_users_identical_topk_to_popular": 0.0,
+      "n_users": 100,
+      "note": "Jaccard 为逐用户 Top-K 物品集合与 Popular Top-K 的重叠度；越低说明 LR 越非「纯热门」。"
+    }
+  }
+}

@@ -61,14 +61,17 @@
       <label><span>monthly_income</span><input name="monthly_income" type="number" step="any" required /></label>
       <label><span>financial_aid</span><input name="financial_aid" type="number" step="any" required /></label>
       <label><span>preferred_payment_method</span><input name="preferred_payment_method" type="text" required /></label>
-      <label><span>total_spend_all</span><input name="total_spend_all" type="number" step="any" required /></label>
-      <label><span>rigid_spend</span><input name="rigid_spend" type="number" step="any" required /></label>
-      <label><span>rec_spend</span><input name="rec_spend" type="number" step="any" required /></label>
-      <label><span>rigid_ratio</span><input name="rigid_ratio" type="number" step="any" required /></label>
-      <label><span>aid_income_ratio</span><input name="aid_income_ratio" type="number" step="any" required /></label>
-      <label><span>Top-K</span><input name="k" id="inputK" type="number" min="1" max="8" value="3" /></label>
-      <input type="hidden" name="food_ratio" id="hid_food_ratio" value="" />
-      <input type="hidden" name="transportation_ratio" id="hid_transportation_ratio" value="" />
+      <label><span>food_consumption_tier（-1=少，0=正常，1=多）</span>
+        <select name="food_consumption_tier" required>
+          <option value="-1">少 (-1)</option><option value="0" selected>正常 (0)</option><option value="1">多 (1)</option>
+        </select>
+      </label>
+      <label><span>transport_consumption_tier</span>
+        <select name="transport_consumption_tier" required>
+          <option value="-1">少 (-1)</option><option value="0" selected>正常 (0)</option><option value="1">多 (1)</option>
+        </select>
+      </label>
+      <label><span>Top-K</span><input name="k" id="inputK" type="number" min="1" max="6" value="3" /></label>
       <input type="hidden" name="books_supplies_ratio" id="hid_books_supplies_ratio" value="" />
       <input type="hidden" name="entertainment_ratio" id="hid_entertainment_ratio" value="" />
       <input type="hidden" name="personal_care_ratio" id="hid_personal_care_ratio" value="" />
@@ -95,8 +98,8 @@
   </div>
 
   <section>
-    <h2>消费结构可视化（8 类占比）</h2>
-    <p class="muted">数据来自样例字段 <code>food_ratio</code> … <code>miscellaneous_ratio</code>，用于展示分析，<strong>非</strong>模型输入特征。</p>
+    <h2>消费结构可视化（餐饮/交通 + 六类可推荐项支出）</h2>
+    <p class="muted">饼图使用餐饮/交通与六类的 <code>*_spend</code> 金额。模型用户塔使用画像、分档与六类在可推荐支出内的 <code>*_ratio</code>（载入样例时一并提交）；未填写占比时接口以均匀先验代替。下方「历史结构对照」为纯占比排序，可与模型推荐对比。</p>
     <div id="chart"></div>
   </section>
 
@@ -109,15 +112,15 @@
   <p class="tech">说明：热门与历史结构仅作参考，在线推荐由已训练模型输出。</p>
 
   <script>
-    const RATIO_KEYS = [
-      ['food_ratio', 'food'],
-      ['transportation_ratio', 'transportation'],
-      ['books_supplies_ratio', 'books_supplies'],
-      ['entertainment_ratio', 'entertainment'],
-      ['personal_care_ratio', 'personal_care'],
-      ['technology_ratio', 'technology'],
-      ['health_wellness_ratio', 'health_wellness'],
-      ['miscellaneous_ratio', 'miscellaneous'],
+    const SPEND_CHART_KEYS = [
+      ['food_spend', 'food'],
+      ['transportation_spend', 'transportation'],
+      ['books_supplies_spend', 'books_supplies'],
+      ['entertainment_spend', 'entertainment'],
+      ['personal_care_spend', 'personal_care'],
+      ['technology_spend', 'technology'],
+      ['health_wellness_spend', 'health_wellness'],
+      ['miscellaneous_spend', 'miscellaneous'],
     ];
     let chart;
     let samples = [];
@@ -130,7 +133,7 @@
 
     function ratioChartFromSample(obj) {
       const data = [];
-      RATIO_KEYS.forEach(([key, name]) => {
+      SPEND_CHART_KEYS.forEach(([key, name]) => {
         if (obj[key] != null && !isNaN(obj[key])) {
           data.push({ name: name, value: Number(obj[key]) });
         }
@@ -143,12 +146,12 @@
       }
       if (!chart) chart = echarts.init(el);
       chart.setOption({
-        tooltip: { trigger: 'item', formatter: '{b}: {c}%' },
+        tooltip: { trigger: 'item', formatter: '{b}: {c}' },
         series: [{
           type: 'pie',
           radius: ['34%', '65%'],
-          data: data.map((d) => ({ name: d.name, value: Math.round(d.value * 10000) / 100 })),
-          label: { fontSize: 11, formatter: '{b}\n{c}%' },
+          data: data.map((d) => ({ name: d.name, value: Math.round(d.value * 100) / 100 })),
+          label: { fontSize: 11, formatter: '{b}\n{c}' },
         }],
       });
     }
@@ -163,7 +166,11 @@
       const b = j.baseline_metrics;
       if (b && b.popular_baseline && b.popular_baseline.test) {
         const t = b.popular_baseline.test;
-        rows.push(['Popular 基线', t['Precision@3'], t['Recall@3'], t['NDCG@3'], '—', '—']);
+        rows.push(['Popular 基线（平滑 p）', t['Precision@3'], t['Recall@3'], t['NDCG@3'], '—', '—']);
+      }
+      if (b && b.inverted_popular_baseline && b.inverted_popular_baseline.test) {
+        const t = b.inverted_popular_baseline.test;
+        rows.push(['Inverted-Popular（1-p 弱对照）', t['Precision@3'], t['Recall@3'], t['NDCG@3'], '—', '—']);
       }
       if (b && b.logistic_regression && b.logistic_regression.test) {
         const t = b.logistic_regression.test;
@@ -235,16 +242,21 @@
       renderMetrics(await res.json());
     }
 
-    const RATIO_NAMES = ['food_ratio','transportation_ratio','books_supplies_ratio','entertainment_ratio',
+    const RATIO_NAMES = ['books_supplies_ratio','entertainment_ratio',
       'personal_care_ratio','technology_ratio','health_wellness_ratio','miscellaneous_ratio'];
 
     function fillForm(obj) {
       const form = document.getElementById('profileForm');
       const fields = ['age','gender','year_in_school','major','monthly_income','financial_aid',
-        'preferred_payment_method','total_spend_all','rigid_spend','rec_spend','rigid_ratio','aid_income_ratio'];
+        'preferred_payment_method','food_consumption_tier','transport_consumption_tier'];
       fields.forEach((k) => {
         const input = form.elements.namedItem(k);
-        if (input && obj[k] !== undefined && obj[k] !== null) input.value = obj[k];
+        if (!input || obj[k] === undefined || obj[k] === null) return;
+        if (input.tagName === 'SELECT') {
+          input.value = String(obj[k]);
+        } else {
+          input.value = obj[k];
+        }
       });
       RATIO_NAMES.forEach((rn) => {
         const h = document.getElementById('hid_' + rn);
@@ -303,11 +315,11 @@
       const form = e.target;
       const payload = {};
       const keys = ['age','gender','year_in_school','major','monthly_income','financial_aid',
-        'preferred_payment_method','total_spend_all','rigid_spend','rec_spend','rigid_ratio','aid_income_ratio'];
+        'preferred_payment_method','food_consumption_tier','transport_consumption_tier'];
       keys.forEach((k) => {
         const v = form.elements.namedItem(k).value;
-        payload[k] = ['gender','year_in_school','major','preferred_payment_method'].indexOf(k) >= 0
-          ? v : parseFloat(v);
+        const cat = ['gender','year_in_school','major','preferred_payment_method'].indexOf(k) >= 0;
+        payload[k] = cat ? v : parseFloat(v);
       });
       RATIO_NAMES.forEach((rn) => {
         const h = document.getElementById('hid_' + rn);

@@ -41,7 +41,7 @@ def main() -> None:
                 u[k] = v.item()
             elif pd.isna(v):
                 u[k] = None
-        if u.get("food_ratio") is None:
+        if u.get("books_supplies_ratio") is None:
             continue
         try:
             out = p.predict_topk(u, k=3)

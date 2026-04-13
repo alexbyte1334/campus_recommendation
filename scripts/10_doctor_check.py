@@ -88,11 +88,8 @@ def main() -> None:
             "monthly_income": 617,
             "financial_aid": 265,
             "preferred_payment_method": "Mobile Payment App",
-            "total_spend_all": 6665,
-            "rigid_spend": 5587,
-            "rec_spend": 1078,
-            "rigid_ratio": 0.8382595648912228,
-            "aid_income_ratio": 0.42949756888168555,
+            "food_consumption_tier": 0,
+            "transport_consumption_tier": -1,
             "k": 3,
         }
         r3 = c.post("/api/predict", json=payload)

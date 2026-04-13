@@ -9,21 +9,13 @@
     "age",
     "monthly_income",
     "financial_aid",
-    "total_spend_all",
-    "rigid_spend",
-    "rec_spend",
-    "rigid_ratio",
-    "aid_income_ratio"
+    "food_consumption_tier",
+    "transport_consumption_tier"
   ],
   "item_categorical_columns": [
     "item_id"
   ],
-  "item_numeric_columns": [
-    "mean_amount",
-    "std_amount",
-    "mean_ratio",
-    "popularity_rank"
-  ],
+  "item_numeric_columns": [],
   "user_feature_columns": [
     "gender",
     "year_in_school",
@@ -32,11 +24,8 @@
     "age",
     "monthly_income",
     "financial_aid",
-    "total_spend_all",
-    "rigid_spend",
-    "rec_spend",
-    "rigid_ratio",
-    "aid_income_ratio"
+    "food_consumption_tier",
+    "transport_consumption_tier"
   ],
   "feature_columns": [
     "gender",
@@ -46,21 +35,15 @@
     "age",
     "monthly_income",
     "financial_aid",
-    "total_spend_all",
-    "rigid_spend",
-    "rec_spend",
-    "rigid_ratio",
-    "aid_income_ratio"
+    "food_consumption_tier",
+    "transport_consumption_tier"
   ],
   "numeric_columns": [
     "age",
     "monthly_income",
     "financial_aid",
-    "total_spend_all",
-    "rigid_spend",
-    "rec_spend",
-    "rigid_ratio",
-    "aid_income_ratio"
+    "food_consumption_tier",
+    "transport_consumption_tier"
   ],
   "categorical_columns": [
     "gender",
@@ -83,6 +66,11 @@
     "user_cat_cols",
     "user_num_cols",
     "item_cat_cols",
-    "item_num_cols"
+    "item_num_cols",
+    "emb_dim",
+    "tower_dim",
+    "train_pop_debias_alpha",
+    "train_pop_debias_p",
+    "train_pop_debias_beta"
   ]
 }
