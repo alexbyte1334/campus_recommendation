@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-从测试集用户中挑选「模型推荐 vs 纯消费占比排序」差异较大的样例，写入 deploy/samples/sample_users.json，
-便于演示页体现个性化与研究意义（非简单复现占比）。
+从测试集用户中抽取 demo 样例写入 deploy/samples/sample_users.json。
+默认采用随机采样以避免择优展示偏差；可选差异优先模式用于案例分析附录。
 
 用法（项目根目录）:
     python scripts/09_select_personalized_samples.py
@@ -24,6 +24,13 @@ from recommend.deploy_predictor import DeployPredictor
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--max", type=int, default=12, help="写入样例条数上限")
+    parser.add_argument("--seed", type=int, default=42, help="随机采样 seed")
+    parser.add_argument(
+        "--mode",
+        choices=["random", "diverse"],
+        default="random",
+        help="random: 无偏随机；diverse: 优先模型与结构排序差异大的案例（仅附录建议）",
+    )
     args = parser.parse_args()
 
     test_ids = set(pd.read_csv(ROOT / "data/processed/test.csv")["student_id"].unique())
@@ -56,8 +63,13 @@ def main() -> None:
         jacc = len(m_ids & s_ids) / len(union) if union else 1.0
         scored.append((jacc, len(m_ids & s_ids), int(u["student_id"]), u))
 
-    # 优先：与结构排序差异大（Jaccard 低）；其次 student_id 稳定顺序
-    scored.sort(key=lambda x: (x[0], x[1], x[2]))
+    if args.mode == "diverse":
+        # 优先：与结构排序差异大（Jaccard 低）；其次 student_id 稳定顺序
+        scored.sort(key=lambda x: (x[0], x[1], x[2]))
+    else:
+        # 默认：随机抽样，避免展示偏差
+        rng = pd.Series(range(len(scored))).sample(frac=1.0, random_state=args.seed).tolist()
+        scored = [scored[i] for i in rng]
 
     out_list = []
     seen = set()
@@ -70,6 +82,7 @@ def main() -> None:
             "model_vs_structure_jaccard": round(jacc, 4),
             "overlap_with_ratio_top3": overlap,
             "note": "模型 Top3 与「仅按消费占比」Top3 的差异体现画像与表示学习；非简单复现占比排序。",
+            "selection_mode": args.mode,
         }
         out_list.append(u)
         if len(out_list) >= args.max:

@@ -1,0 +1,19 @@
+flowchart TD
+  U1[User Categorical Features] --> UE[User Embedding Layers]
+  U2[User Numerical Features] --> UC[Concat]
+  UE --> UC
+  UC --> UT1[User Tower: Linear -> ReLU -> Dropout -> Linear]
+  UT1 --> UV[User Vector]
+
+  I1[Item Categorical Features] --> IE[Item Embedding Layer]
+  I2[Item Numerical Features] --> IC[Concat]
+  IE --> IC
+  IC --> IT1[Item Tower: Linear -> ReLU -> Dropout -> Linear]
+  IT1 --> IV[Item Vector]
+
+  UV --> DOT[Dot Product]
+  IV --> DOT
+  DOT --> LOGIT[Matching Logit]
+  LOGIT --> LOSS1[BCE + Ranking losses]
+  UV --> LOSS2[Contrastive Loss CL]
+  IV --> LOSS2

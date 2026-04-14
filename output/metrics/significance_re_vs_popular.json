@@ -1,0 +1,30 @@
+{
+  "users": 100,
+  "metric_diff_b_minus_a": {
+    "P@3": {
+      "mean": 0.039999999999999994,
+      "ci95": [
+        0.009999999999999997,
+        0.07333333333333333
+      ],
+      "p_value_sign_flip": 0.033
+    },
+    "NDCG@3": {
+      "mean": 0.01776491465795192,
+      "ci95": [
+        -0.007430989793754822,
+        0.04346671900833946
+      ],
+      "p_value_sign_flip": 0.156
+    }
+  },
+  "args": {
+    "pred_a": "output/predictions/baseline_fair_test_predictions.csv",
+    "pred_b": "output/predictions/twotower_cl_re_test_predictions.csv",
+    "score_a": "popular_score",
+    "score_b": "twotower_cl_score",
+    "k": 3,
+    "n_bootstrap": 1000,
+    "seed": 42
+  }
+}

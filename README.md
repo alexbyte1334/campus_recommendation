@@ -1,13 +1,13 @@
 # campus_recommendation
 
-基于公开校园消费汇总数据的 **6 类消费类别偏好推荐** 毕业设计项目：数据处理、多模型对比、**双塔 + 对比学习（CL）** 训练与导出、Flask 演示与本地部署推理。
+基于公开校园消费汇总数据的 **6 类消费类别偏好排序** 毕业设计项目：数据处理、多模型对比、**双塔 + 对比学习（CL）** 训练与导出、Flask 演示与本地部署推理。
 
 ## 仓库结构
 
 ```
 data/raw/              # 原始 student_spending.csv
 data/processed/        # 特征表、交互表、train/val/test
-scripts/               # 02–10 编号流水线脚本
+scripts/               # 02–16 流水线、审计与论文收口脚本
 recommend/             # 模型定义、部署预测器、基线与常量
 models/                # 训练输出的 .pt 与 preprocess.pkl
 deploy/artifacts/      # 线上仅 CL+RE：final_twotower_cl_re.pt、final_preprocess_re.pkl、item_embeddings_re.npy
@@ -43,10 +43,59 @@ python scripts/07_export_cl_artifacts.py   # 仅从 twotower_cl_re 复制到 fin
 python scripts/10_doctor_check.py          # 答辩前建议必跑
 ```
 
-可选自动调参（A/B/C/D 共 8-12 组）：
+公平基线主表（论文建议使用，写入 `output/metrics/baseline_metrics_fair.json`）：
+
+```bash
+python scripts/04_train_baseline_fair.py --write-main
+python scripts/07_export_metrics_summary.py
+```
+
+统计显著性与稳健性（论文建议补充）：
+
+```bash
+python scripts/12_significance_bootstrap.py
+python scripts/12_run_controlled_ablation.py
+python scripts/12_run_multiseed_eval.py
+```
+
+严格论文路（推荐，唯一主线）：
+
+```bash
+# 1) 固化公平基线 + 主模型结果
+python scripts/04_train_baseline_fair.py
+python scripts/07_export_metrics_summary.py
+python scripts/07_export_cl_artifacts.py
+
+# 2) 生成非机器学习基线显著性报告
+python scripts/12_significance_bootstrap.py --pred-a output/predictions/baseline_fair_test_predictions.csv --pred-b output/predictions/twotower_cl_re_test_predictions.csv --score-a popular_score --score-b twotower_cl_score
+cp output/metrics/significance_cl_vs_clre.json output/metrics/significance_re_vs_popular.json
+python scripts/12_significance_bootstrap.py --pred-a output/predictions/baseline_fair_test_predictions.csv --pred-b output/predictions/twotower_cl_re_test_predictions.csv --score-a inverted_popular_score --score-b twotower_cl_score
+cp output/metrics/significance_cl_vs_clre.json output/metrics/significance_re_vs_inverted.json
+
+# 3) 生成论文图表
+python scripts/11_generate_figures.py
+
+# 4) 归档非主线中间实验（不删除）
+python scripts/15_finalize_paper_track.py
+```
+
+可选自动调参（旧版 A/B/C/D 共 8-12 组）：
 
 ```bash
 python scripts/06_tune_twotower_cl_re.py --max-runs 10
+```
+
+推荐使用定向调参（降低冲突项，提升统一性）：
+
+```bash
+python scripts/13_targeted_re_tune.py
+python scripts/13_project_consistency_check.py
+```
+
+完整实验与调整记录（正式台账）：
+
+```bash
+python scripts/16_export_experiment_registry.py
 ```
 
 `deploy_predictor` **只**加载 `final_*_re.*`。推理时对 raw logit 与训练一致：`logit -= β·f(p_i)`，`f` 由 `train_pop_debias_f` 指定（`linear` / `log` / `logit`）。`06_train_twotower_cl_re.py` 还在训练里加入与热门 Top-3 对齐的可微正则、正样本重加权、软标签与用户向量去坍塌正则（仅训练期，不写入 preprocess）。
@@ -106,8 +155,9 @@ curl -s -X POST http://127.0.0.1:5000/api/predict \
 
 - **推荐候选**仅 6 类（见 `recommend/rec_items.py` 中 `RECOMMENDATION_ITEM_COLS`）。
 - **物品塔**不喂全样本汇总的「热门/均值」常数特征；**当前 CL+RE 用户塔**默认使用画像/分档及其聚合特征（不依赖 `*_ratio`）。
-- 线上模型为 **Two-Tower + CL**；权重与预处理以 `deploy/artifacts/` 为准。
+- 线上模型为 **Two-Tower + CL + RE**；权重与预处理以 `deploy/artifacts/` 为准。
 
 ## 文档
 
 - 任务背景、完整训练/调试过程与实验表：**`项目总结.md`**
+- 全量实验记录与归档索引：**`实验台账.md`**

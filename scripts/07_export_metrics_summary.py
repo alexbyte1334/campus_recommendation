@@ -65,7 +65,8 @@ def rows_from_twotower(data, label):
 def main():
     os.makedirs(METRIC_DIR, exist_ok=True)
 
-    baseline = load_json("baseline_metrics.json")
+    baseline_name = "baseline_metrics_fair.json" if os.path.isfile(os.path.join(METRIC_DIR, "baseline_metrics_fair.json")) else "baseline_metrics.json"
+    baseline = load_json(baseline_name)
     twotower = load_json("twotower_metrics.json")
     twotower_cl = load_json("twotower_cl_metrics.json")
 
@@ -91,6 +92,7 @@ def main():
     with open(json_path, "w", encoding="utf-8") as f:
         json.dump(all_rows, f, ensure_ascii=False, indent=2)
 
+    print(f"baseline source: {baseline_name}")
     print("已写入：")
     print(" ", csv_path)
     print(" ", json_path)

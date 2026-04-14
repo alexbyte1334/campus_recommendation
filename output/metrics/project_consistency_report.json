@@ -1,0 +1,34 @@
+{
+  "checks": [
+    {
+      "check": "readme_mentions_fair_baseline",
+      "pass": true
+    },
+    {
+      "check": "summary_mentions_significance",
+      "pass": true
+    },
+    {
+      "check": "summary_mentions_multiseed",
+      "pass": true
+    },
+    {
+      "check": "summary_has_duplicate_title",
+      "pass": true
+    },
+    {
+      "check": "legacy_tune_metric_files",
+      "count": 0
+    },
+    {
+      "check": "targeted_tune_metric_files",
+      "count": 0
+    }
+  ],
+  "advice": [
+    "将论文主文固定为 fair baseline + significance + multiseed + controlled ablation。",
+    "将旧 twotower_cl_re_tune_* 结果降级到附录，主文使用 re_targeted_tune_*。",
+    "训练结束后仅保留 top2 checkpoint，其他中间模型归档到 backup/ 或附录说明。",
+    "统一通过 scripts/07_export_metrics_summary.py 生成主对比表，避免手写表格漂移。"
+  ]
+}

@@ -12,8 +12,8 @@
   "train_pop_debias_beta": 0.85,
   "train_pop_debias_alpha": 5.0,
   "train_pop_debias_f": "logit",
-  "best_epoch": 25,
-  "lambda_cl": 0.35,
+  "best_epoch": 5,
+  "lambda_cl": 0.25,
   "margin": 0.2,
   "emb_dim": 8,
   "pop_debias_beta": 0.85,
@@ -27,9 +27,9 @@
   "uses_profile_agg_features": true,
   "uses_group_prior_features": false,
   "group_prior_alpha": 20.0,
-  "soft_label_lambda": 0.16,
+  "soft_label_lambda": 0.02,
   "soft_label_temperature": 0.7,
   "soft_label_pos_mass": 0.82,
-  "user_div_reg_lambda": 0.04,
-  "top_spend_loss_lambda": 0.02
+  "user_div_reg_lambda": 0.02,
+  "top_spend_loss_lambda": 0.0
 }

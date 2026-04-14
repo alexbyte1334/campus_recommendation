@@ -1,6 +1,7 @@
 # Data & ML (scripts/)
 pandas>=2.0,<3
 numpy>=1.24,<3
+matplotlib>=3.8,<4
 # 与现有 preprocess pickle 版本对齐，减少加载 warning
 scikit-learn==1.7.2
 torch>=2.0,<3

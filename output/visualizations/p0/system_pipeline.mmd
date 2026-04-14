@@ -1,0 +1,17 @@
+flowchart LR
+  A[Raw Data / KaggleHub] --> B[scripts/02_build_dataset.py]
+  B --> C[scripts/03_split_dataset.py]
+  C --> D[scripts/04_train_baseline.py]
+  C --> E[scripts/05_train_twotower.py]
+  C --> F[scripts/06_train_twotower_cl.py]
+  C --> G[scripts/06_tune_twotower_cl_re.py]
+  G --> H[scripts/06_train_twotower_cl_re.py]
+  D --> I[output/metrics + output/predictions]
+  E --> I
+  F --> I
+  H --> I
+  H --> J[scripts/07_export_cl_artifacts.py]
+  J --> K[deploy/artifacts/*]
+  K --> L[recommend/deploy_predictor.py]
+  L --> M[app.py + templates]
+  M --> N[Web Demo / API]

@@ -1,0 +1,59 @@
+{
+  "artifact_prefix": "twotower_cl_s72",
+  "best_epoch": 13,
+  "lambda_cl": 0.35,
+  "margin": 0.2,
+  "lambda_rank": 0.2,
+  "margin_rank": 0.35,
+  "pop_debias_beta": 0.0,
+  "pop_debias_alpha": 5.0,
+  "pop_debias_f": "none",
+  "pop_rank_reg_lambda": 0.0,
+  "pop_rank_reg_tau": 0.65,
+  "pop_reweight_pop_pos": 1.0,
+  "pop_reweight_rare_pos": 1.0,
+  "soft_label_lambda": 0.0,
+  "soft_label_temperature": 0.7,
+  "soft_label_pos_mass": 0.82,
+  "user_div_reg_lambda": 0.0,
+  "top_spend_loss_lambda": 0.0,
+  "uses_group_prior_features": false,
+  "group_prior_alpha": 20.0,
+  "item_pop_p_train": [
+    0.7901234567901234,
+    0.2975308641975309,
+    0.07037037037037037,
+    0.8185185185185185,
+    0.5296296296296297,
+    0.49382716049382713
+  ],
+  "emb_dim": 8,
+  "tower_dim": 32,
+  "training": "listwise_bce_pairwise_rank_hinge_plus_mean_sim_cl_plus_pop_debias_b_triple",
+  "uses_user_ratio_features": false,
+  "uses_profile_agg_features": false,
+  "ranking_diversity_val": {
+    "unique_topk_patterns": 4,
+    "most_common_topk_fraction": 0.71
+  },
+  "ranking_diversity_test": {
+    "unique_topk_patterns": 4,
+    "most_common_topk_fraction": 0.81
+  },
+  "top_spend_hit_rate_val": 0.94,
+  "top_spend_hit_rate_test": 0.88,
+  "val": {
+    "Precision@3": 0.7566666666666668,
+    "Recall@3": 0.7566666666666668,
+    "NDCG@3": 0.7784906484255625,
+    "AUC": 0.8244555555555556,
+    "Accuracy": 0.735
+  },
+  "test": {
+    "Precision@3": 0.69,
+    "Recall@3": 0.69,
+    "NDCG@3": 0.7161442547954485,
+    "AUC": 0.7701444444444445,
+    "Accuracy": 0.68
+  }
+}

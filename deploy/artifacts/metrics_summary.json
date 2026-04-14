@@ -124,11 +124,11 @@
     }
   },
   "twotower_cl_re_metrics": {
-    "artifact_prefix": "twotower_cl_re",
-    "best_epoch": 25,
-    "lambda_cl": 0.35,
+    "artifact_prefix": "re_aucacc_tune_05",
+    "best_epoch": 5,
+    "lambda_cl": 0.25,
     "margin": 0.2,
-    "lambda_rank": 0.2,
+    "lambda_rank": 0.1,
     "margin_rank": 0.35,
     "pop_debias_beta": 0.85,
     "pop_debias_alpha": 5.0,
@@ -137,20 +137,20 @@
     "pop_rank_reg_tau": 0.65,
     "pop_reweight_pop_pos": 0.76,
     "pop_reweight_rare_pos": 1.2,
-    "soft_label_lambda": 0.16,
+    "soft_label_lambda": 0.02,
     "soft_label_temperature": 0.7,
     "soft_label_pos_mass": 0.82,
-    "user_div_reg_lambda": 0.04,
-    "top_spend_loss_lambda": 0.02,
+    "user_div_reg_lambda": 0.02,
+    "top_spend_loss_lambda": 0.0,
     "uses_group_prior_features": false,
     "group_prior_alpha": 20.0,
     "item_pop_p_train": [
-      0.7839506172839507,
-      0.29876543209876544,
-      0.07037037037037037,
-      0.8234567901234567,
-      0.5333333333333333,
-      0.4901234567901235
+      0.8061728395061728,
+      0.3074074074074074,
+      0.06666666666666667,
+      0.8135802469135802,
+      0.5185185185185185,
+      0.4876543209876543
     ],
     "emb_dim": 8,
     "tower_dim": 32,
@@ -159,27 +159,27 @@
     "uses_profile_agg_features": true,
     "ranking_diversity_val": {
       "unique_topk_patterns": 6,
-      "most_common_topk_fraction": 0.55
+      "most_common_topk_fraction": 0.43
     },
     "ranking_diversity_test": {
       "unique_topk_patterns": 6,
-      "most_common_topk_fraction": 0.56
+      "most_common_topk_fraction": 0.42
     },
-    "top_spend_hit_rate_val": 0.92,
-    "top_spend_hit_rate_test": 0.9,
+    "top_spend_hit_rate_val": 0.9,
+    "top_spend_hit_rate_test": 0.91,
     "val": {
-      "Precision@3": 0.7033333333333335,
-      "Recall@3": 0.7033333333333335,
-      "NDCG@3": 0.7413401592471551,
-      "AUC": 0.7962666666666667,
-      "Accuracy": 0.7033333333333334
+      "Precision@3": 0.7133333333333334,
+      "Recall@3": 0.7133333333333334,
+      "NDCG@3": 0.7469278726022754,
+      "AUC": 0.7954333333333334,
+      "Accuracy": 0.725
     },
     "test": {
-      "Precision@3": 0.7233333333333333,
-      "Recall@3": 0.7233333333333333,
-      "NDCG@3": 0.744300978356814,
-      "AUC": 0.7887777777777779,
-      "Accuracy": 0.7166666666666667
+      "Precision@3": 0.73,
+      "Recall@3": 0.73,
+      "NDCG@3": 0.7431834356857899,
+      "AUC": 0.7932333333333335,
+      "Accuracy": 0.7183333333333334
     }
   }
 }

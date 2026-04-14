@@ -1,50 +1,50 @@
 {
   "item_id_to_popularity": {
-    "0": 0.7818627450980392,
-    "1": 0.3002450980392157,
-    "2": 0.07352941176470588,
-    "3": 0.821078431372549,
-    "4": 0.5330882352941176,
-    "5": 0.49019607843137253
+    "0": 0.803921568627451,
+    "1": 0.3088235294117647,
+    "2": 0.06985294117647059,
+    "3": 0.8112745098039216,
+    "4": 0.5183823529411765,
+    "5": 0.4877450980392157
   },
   "category_to_popularity": {
-    "books_supplies": 0.7818627450980392,
-    "entertainment": 0.3002450980392157,
-    "personal_care": 0.07352941176470588,
-    "technology": 0.821078431372549,
-    "health_wellness": 0.5330882352941176,
-    "miscellaneous": 0.49019607843137253
+    "books_supplies": 0.803921568627451,
+    "entertainment": 0.3088235294117647,
+    "personal_care": 0.06985294117647059,
+    "technology": 0.8112745098039216,
+    "health_wellness": 0.5183823529411765,
+    "miscellaneous": 0.4877450980392157
   },
   "sorted_by_score": [
     {
       "item_id": 3,
       "name": "technology",
-      "score": 0.821078431372549
+      "score": 0.8112745098039216
     },
     {
       "item_id": 0,
       "name": "books_supplies",
-      "score": 0.7818627450980392
+      "score": 0.803921568627451
     },
     {
       "item_id": 4,
       "name": "health_wellness",
-      "score": 0.5330882352941176
+      "score": 0.5183823529411765
     },
     {
       "item_id": 5,
       "name": "miscellaneous",
-      "score": 0.49019607843137253
+      "score": 0.4877450980392157
     },
     {
       "item_id": 1,
       "name": "entertainment",
-      "score": 0.3002450980392157
+      "score": 0.3088235294117647
     },
     {
       "item_id": 2,
       "name": "personal_care",
-      "score": 0.07352941176470588
+      "score": 0.06985294117647059
     }
   ],
   "baseline_metrics_file": "metrics_summary.json 内 baseline_metrics 字段"
