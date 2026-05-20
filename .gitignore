@@ -31,3 +31,16 @@ output/predictions/
 
 # Optional logs/temp
 *.log
+
+# Optional local docs (not runtime source)
+论文撰写/
+论文终审与答辩准备/
+
+# Optional generated visualization bundles
+output/visualizations/thesis/
+output/visualizations/thesis_v2/
+output/visualizations/thesis_v3/
+output/visualizations/screenshots/
+
+# One-off figure generation scripts
+scripts/gen_*.py
